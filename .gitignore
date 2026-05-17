@@ -6,7 +6,7 @@ logs/
 .venv/
 
 # Keep data folder but exclude large/sensitive items
-data/chroma_db/
+#data/chroma_db/
 data/metadata.csv
 
 # Keep benchmarks
