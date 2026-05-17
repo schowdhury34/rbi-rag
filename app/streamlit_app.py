@@ -52,22 +52,32 @@ st.caption(f"Mode: **{mode}**")
 # ── Auto-ingest on first run ──────────────────────────────────────────
 def setup_collection() -> int:
     try:
+        import sys
         embedder = Embedder()
         count = embedder.collection.count()
+        print(f"DEBUG: ChromaDB count = {count}", flush=True)
         if count == 0:
             from ingest.pdf_parser import PDFParser
             pdf_dir = Path(__file__).parent.parent / "data" / "pdfs"
-            pdf_count = len(list(pdf_dir.glob("*.pdf")) + list(pdf_dir.glob("*.PDF")))
+            pdfs_lower = list(pdf_dir.glob("*.pdf"))
+            pdfs_upper = list(pdf_dir.glob("*.PDF"))
+            pdf_count = len(pdfs_lower) + len(pdfs_upper)
+            print(f"DEBUG: Found {pdf_count} PDFs ({len(pdfs_lower)} .pdf + {len(pdfs_upper)} .PDF)", flush=True)
             if pdf_count == 0:
+                print("DEBUG: No PDFs found!", flush=True)
                 return 0
-            with st.spinner(f"Building index from {pdf_count} RBI circulars (one-time, ~2 min)..."):
-                chunks = PDFParser().parse_all()
-                if chunks:
-                    embedder.embed_and_store(chunks)
-                    count = embedder.collection.count()
+            print("DEBUG: Starting parsing...", flush=True)
+            chunks = PDFParser().parse_all()
+            print(f"DEBUG: Got {len(chunks)} chunks", flush=True)
+            if chunks:
+                embedder.embed_and_store(chunks)
+                count = embedder.collection.count()
+                print(f"DEBUG: Final count = {count}", flush=True)
         return count
     except Exception as e:
-        st.error(f"Vector store error: {e}")
+        print(f"DEBUG ERROR: {e}", flush=True)
+        import traceback
+        traceback.print_exc()
         return 0
 
 if "collection_count" not in st.session_state:
