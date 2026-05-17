@@ -14,12 +14,23 @@ log = logging.getLogger(__name__)
 
 class Embedder:
     def __init__(self):
+        import shutil
         CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-        self.model  = SentenceTransformer(EMBEDDING_MODEL)
-        self.client = chromadb.PersistentClient(
-            path=str(CHROMA_DIR),
-            settings=Settings(anonymized_telemetry=False)
-        )
+        self.model = SentenceTransformer(EMBEDDING_MODEL)
+        try:
+            self.client = chromadb.PersistentClient(
+                path=str(CHROMA_DIR),
+                settings=Settings(anonymized_telemetry=False)
+           )
+        except Exception:
+        # Corrupted DB — wipe and reinitialize
+            log.warning("ChromaDB corrupted — rebuilding...")
+            shutil.rmtree(str(CHROMA_DIR), ignore_errors=True)
+            CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+            self.client = chromadb.PersistentClient(
+                path=str(CHROMA_DIR),
+                settings=Settings(anonymized_telemetry=False)
+            )
         self.collection = self.client.get_or_create_collection(
             name=COLLECTION_NAME, metadata={"hnsw:space": "cosine"}
         )
