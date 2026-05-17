@@ -19,7 +19,7 @@ METADATA_FILE = DATA_DIR / "metadata.csv"
 
 # Create data dirs on import — avoids FileNotFoundError on first run
 PDF_DIR.mkdir(parents=True, exist_ok=True)
-#CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+CHROMA_DIR.mkdir(parents=True, exist_ok=True)
 
 RBI_BASE_URL       = "https://rbi.org.in"
 RBI_CIRCULAR_INDEX = "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx"
