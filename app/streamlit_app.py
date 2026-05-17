@@ -52,7 +52,20 @@ st.caption(f"Mode: **{mode}**")
 # ── Auto-ingest on first run ──────────────────────────────────────────
 def setup_collection() -> int:
     try:
-        return Embedder().collection.count()
+        embedder = Embedder()
+        count = embedder.collection.count()
+        if count == 0:
+            from ingest.pdf_parser import PDFParser
+            pdf_dir = Path(__file__).parent.parent / "data" / "pdfs"
+            pdf_count = len(list(pdf_dir.glob("*.pdf")) + list(pdf_dir.glob("*.PDF")))
+            if pdf_count == 0:
+                return 0
+            with st.spinner(f"Building index from {pdf_count} RBI circulars (one-time, ~2 min)..."):
+                chunks = PDFParser().parse_all()
+                if chunks:
+                    embedder.embed_and_store(chunks)
+                    count = embedder.collection.count()
+        return count
     except Exception as e:
         st.error(f"Vector store error: {e}")
         return 0
