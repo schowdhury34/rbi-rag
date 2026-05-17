@@ -14,19 +14,16 @@ log = logging.getLogger(__name__)
 
 class Embedder:
     def __init__(self):
-        import shutil
         CHROMA_DIR.mkdir(parents=True, exist_ok=True)
         self.model = SentenceTransformer(EMBEDDING_MODEL)
-        try:
-            self.client = chromadb.PersistentClient(
-                path=str(CHROMA_DIR),
+    
+        # Use EphemeralClient on Streamlit Cloud to avoid SQLite/filesystem issues
+        _on_streamlit = "/mount" in str(CHROMA_DIR) or str(CHROMA_DIR).startswith("/tmp")
+        if _on_streamlit:
+            self.client = chromadb.EphemeralClient(
                 settings=Settings(anonymized_telemetry=False)
-           )
-        except Exception:
-        # Corrupted DB — wipe and reinitialize
-            log.warning("ChromaDB corrupted — rebuilding...")
-            shutil.rmtree(str(CHROMA_DIR), ignore_errors=True)
-            CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+            )
+        else:
             self.client = chromadb.PersistentClient(
                 path=str(CHROMA_DIR),
                 settings=Settings(anonymized_telemetry=False)
@@ -36,6 +33,7 @@ class Embedder:
         )
         log.info(f"Collection has {self.collection.count()} chunks")
 
+        
     def _chunk_id(self, doc: Document) -> str:
         m = doc.metadata
         return f"{m.get('source','x')}_p{m.get('page',0)}_c{m.get('chunk_id',0)}"
