@@ -66,12 +66,8 @@ count = st.session_state.collection_count
 
 
 
-count = setup_collection()
 if count == 0:
-    st.warning(
-        "No circulars indexed yet. Add PDFs to `data/pdfs/` and restart, "
-        "or run: `python scripts/run_ingestion.py --skip-crawl`"
-    )
+    st.warning("No circulars indexed yet.")
     st.stop()
 
 st.caption(f"📚 {count:,} chunks indexed")
