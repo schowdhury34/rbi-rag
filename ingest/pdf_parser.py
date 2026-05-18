@@ -1,4 +1,5 @@
 # ingest/pdf_parser.py
+from fileinput import filename
 import sys, re, logging
 import fitz, pandas as pd
 from pathlib import Path
@@ -10,6 +11,18 @@ from config import PDF_DIR, METADATA_FILE, CHUNK_SIZE, CHUNK_OVERLAP
 
 log = logging.getLogger(__name__)
 
+KNOWN_SUBJECTS = {
+        "MD_12799_Archives.pdf": "Master Directions - Priority Sector Lending Targets and Classification 2025",
+        "MD_13149_Archives.pdf": "Reserve Bank of India Commercial Banks Interest Rates on Advances Directions",
+        "MD_12702_Archives.pdf": "Master Directions on Fraud Risk Management in Commercial Banks",
+        "MD_12703_Archives.pdf": "Master Directions on Fraud Risk Management in Urban Cooperative Banks",
+        "MD_10477_Archives.pdf": "Master Directions on Frauds Classification and Reporting by Commercial Banks",
+        "MD_12939_Archives.pdf": "Reserve Bank of India Housing Finance Companies Directions 2025",
+        "MD_12933_Archives.pdf": "Reserve Bank of India NBFC Microfinance Institutions Directions 2025",
+        "MD_13157_Archives.pdf": "Reserve Bank of India Commercial Banks Interest Rate on Deposits Directions",
+        "MD_10201_Archives.pdf": "Master Direction Import of Goods and Services",
+        "MD_10395_Archives.pdf": "Master Direction Export of Goods and Services",
+    }
 
 def clean_text(text: str) -> str:
     """
@@ -70,10 +83,22 @@ class PDFParser:
 
         return pages
 
+   
+
+    
+
     def _get_meta(self, filename: str) -> dict:
         if self.meta_df is not None and filename in self.meta_df.index:
             r = self.meta_df.loc[filename]
             return {k: r.get(k, "") for k in ["circular_no", "date", "subject", "department"]}
+        # Check known subjects for MD files
+        if filename in KNOWN_SUBJECTS:
+            return {
+                "circular_no": filename.replace(".pdf","").replace(".PDF",""),
+                "date": "2025",
+                "subject": KNOWN_SUBJECTS[filename],
+                "department": "Department of Regulation"
+            }
         return {"circular_no": Path(filename).stem, "date": "", "subject": "", "department": ""}
 
     def parse_pdf_to_documents(self, pdf_path: Path) -> list:
