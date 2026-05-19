@@ -1,5 +1,5 @@
 # app/streamlit_app.py
-
+import sys
 from pathlib import Path
 import streamlit as st
 sys.path.append(str(Path(__file__).parent.parent))
