@@ -1,5 +1,5 @@
 # app/streamlit_app.py
-import sys
+
 from pathlib import Path
 import streamlit as st
 sys.path.append(str(Path(__file__).parent.parent))
@@ -55,7 +55,7 @@ def setup_collection() -> int:
         import sys
         embedder = Embedder()
         count = embedder.collection.count()
-        #print(f"DEBUG: ChromaDB count = {count}", flush=True)
+        
         if count == 0:
             from ingest.pdf_parser import PDFParser
             pdf_dir = Path(__file__).parent.parent / "data" / "pdfs"
@@ -68,14 +68,14 @@ def setup_collection() -> int:
                 return 0
             print("DEBUG: Starting parsing...", flush=True)
             chunks = PDFParser().parse_all()
-            #print(f"DEBUG: Got {len(chunks)} chunks", flush=True)
+            
             if chunks:
                 embedder.embed_and_store(chunks)
                 count = embedder.collection.count()
-                #print(f"DEBUG: Final count = {count}", flush=True)
+                
         return count
     except Exception as e:
-        #print(f"DEBUG ERROR: {e}", flush=True)
+        
         import traceback
         traceback.print_exc()
         return 0
