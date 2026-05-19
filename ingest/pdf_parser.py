@@ -116,8 +116,15 @@ class PDFParser:
                 ))
         return docs
 
+ 
+    
     def parse_all(self, limit=None) -> list:
-        pdfs = sorted(PDF_DIR.glob("*.pdf")) + sorted(PDF_DIR.glob("*.PDF"))
+        seen = set()
+        pdfs = []
+        for p in sorted(PDF_DIR.glob("*.pdf")) + sorted(PDF_DIR.glob("*.PDF")):
+            if p.name.lower() not in seen:
+                seen.add(p.name.lower())
+                pdfs.append(p)
         if limit:
             pdfs = pdfs[:limit]
         log.info(f"Parsing {len(pdfs)} PDFs...")
