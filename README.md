@@ -23,7 +23,7 @@ OFFLINE
 RBI Website → Playwright downloader
 → PyMuPDF text extraction
 → RecursiveCharacterTextSplitter (chunking)
-→ sentence-transformers (all-MiniLM-L6-v2)
+→ sentence-transformers (BAAI/bge-small-en-v1.5)
 → ChromaDB (local vector store)
 
 ONLINE
@@ -50,7 +50,7 @@ Streamlit UI
 | PDF Crawling | Playwright (headless Chromium) |
 | PDF Parsing | PyMuPDF |
 | Chunking | LangChain RecursiveCharacterTextSplitter |
-| Embeddings | sentence-transformers all-MiniLM-L6-v2 |
+| Embeddings | sentence-transformers BAAI/bge-small-en-v1.5 |
 | Vector Store | ChromaDB (local, persistent) |
 | Keyword Search | BM25 (rank-bm25) |
 | LLM | Groq API — Llama 3.3 70B |
@@ -107,12 +107,13 @@ python eval/ragas_eval.py --mode rag --split dev --save
 
 | Metric | Score |
 |---|---|
-| Faithfulness | 0.639 |
-| Answer Relevancy | 0.596 |
-| Context Recall | 0.361 |
-| Context Precision | 0.876 |
+| Context Precision | 1.000 |
+| Context Recall | 0.639 |
+| Faithfulness | 0.500 |
+| Answer Relevancy | 0.366 |
 
-*Evaluated on 7 dev-split questions using RAGAS 0.4.3 with Mistral 7B as local judge.*
+Evaluated on 7 dev-split questions using RAGAS 0.4.3 with Mistral 7B as local judge.
+Embedding model: BAAI/bge-small-en-v1.5 | Chunk size: 1400
 
 ---
 
