@@ -46,7 +46,8 @@ log = logging.getLogger(__name__)
 
 EVAL_CSV     = Path(__file__).parent / "eval_dataset.csv"
 BENCH_DIR    = Path(__file__).parent.parent / "benchmarks"
-OLLAMA_MODEL = "mistral"
+#OLLAMA_MODEL = "mistral"
+OLLAMA_MODEL = "llama3.2:1b"
 
 # Give Ollama more time per call — mistral is slower than cloud APIs
 os.environ["RAGAS_MAX_WAIT"] = "600"
