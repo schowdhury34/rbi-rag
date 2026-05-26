@@ -34,9 +34,9 @@ REQUEST_HEADERS    = {
     )
 }
 
-CHUNK_SIZE      = 800
+CHUNK_SIZE      = 1400
 CHUNK_OVERLAP   = 150
-EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 EMBEDDING_BATCH = 64
 COLLECTION_NAME = "rbi_circulars"
 TOP_K           = 5
@@ -47,7 +47,7 @@ GROQ_MODEL   = "llama-3.3-70b-versatile"
 SYSTEM_PROMPT = """You are an expert RBI regulations assistant.
 Answer using ONLY the context provided below.
 Always cite the circular number, date, and department.
-If the answer is not in the context, say: "I could not find this in the indexed circulars."
+If the answer is not in the context, say: "I could not find this in the indexed circulars that I have access to. Please refer to the RBI website for the most up-to-date information."
 
 Context:
 {context}
