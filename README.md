@@ -155,7 +155,7 @@ rbi-rag/
 ## Notes
 
 - RBI's PDF infrastructure uses Akamai bot protection. Direct HTTP downloads return challenge pages. The Playwright downloader handles this by running a real browser session.
-- data/pdfs/ is tracked in git (27 RBI Master Circulars). data/chroma_db/ is gitignored and rebuilt on startup.
+- data/pdfs/ and data/chroma_db/ are tracked in git (37 RBI circulars, 2690 chunks). On Streamlit Cloud, ChromaDB is rebuilt in /tmp on first visit.
 - Agent mode (LangGraph ReAct) is functional in architecture but has a pending dependency issue with `langgraph.prebuilt.ToolNode` in langgraph 1.x.
 
 ---
