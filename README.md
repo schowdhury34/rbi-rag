@@ -2,7 +2,7 @@
 
 An open-source Retrieval-Augmented Generation system that indexes Reserve Bank of India regulatory circulars and answers compliance queries with source citations.
 
-Built as a portfolio project demonstrating GenAI and RAG engineering for BFSI regulatory use cases.
+Built to solve a real problem in banking — manually searching hundreds of RBI circulars takes hours. This system answers in seconds with exact source citations.
 
 ---
 
@@ -54,7 +54,7 @@ Streamlit UI
 | Vector Store | ChromaDB (local, persistent) |
 | Keyword Search | BM25 (rank-bm25) |
 | LLM | Groq API — Llama 3.3 70B |
-| Evaluation | RAGAS 0.4.3 (4 metrics, 20 Q&A pairs) |
+| Evaluation | RAGAS 0.4.3 (4 metrics, 20 Q&A pairs (7 used for reported scores)) |
 | UI | Streamlit |
 
 ---
@@ -137,7 +137,7 @@ rbi-rag/
 ├── agent/
 │   └── rbi_agent.py            # LangGraph ReAct agent (WIP)
 ├── eval/
-│   ├── eval_dataset.csv        # 20 Q&A pairs
+│   ├── eval_dataset.csv        # 20 Q&A pairs (7 used for reported scores)
 │   └── ragas_eval.py           # RAGAS evaluation pipeline
 ├── benchmarks/                 # saved eval results
 ├── scripts/
