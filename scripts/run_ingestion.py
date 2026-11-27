@@ -1,61 +1,50 @@
-# scripts/run_ingestion.py
-# Standalone ingestion pipeline — run this to crawl, parse and embed all circulars.
-#
-# Usage:
-#   python scripts/run_ingestion.py              # full run
-#   python scripts/run_ingestion.py --limit 10  # test on 10 PDFs only
-#   python scripts/run_ingestion.py --skip-crawl # re-embed existing PDFs
+"""End-to-end ingestion CLI: sync RBI PDFs, parse tables/text, and upsert into Qdrant."""
 
-import sys, argparse, logging
+import argparse
+import logging
+import shutil
+import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).parent.parent))
 
-from utils.logger import setup_logging
-from crawl.rbi_crawler import RBICrawler
-from ingest.pdf_parser import PDFParser
+sys.path.append(str(Path(__file__).parent.parent))
+from config import PDF_DIR, QDRANT_LOCAL_DIR, QDRANT_URL
+from crawl.pdf_downloader import sync_rbi_policies
 from ingest.embedder import Embedder
-from config import PDF_DIR
+from ingest.pdf_parser import PDFParser
+from utils.logger import setup_logging
 
 setup_logging()
 log = logging.getLogger(__name__)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="RBI RAG ingestion pipeline")
-    parser.add_argument("--limit",      type=int, default=None,
-                        help="Limit number of PDFs to parse (for testing)")
-    parser.add_argument("--skip-crawl", action="store_true",
-                        help="Skip crawling, re-embed existing PDFs only")
+def main() -> None:
+    parser = argparse.ArgumentParser(description="RBI circular ingestion pipeline")
+    parser.add_argument("--limit", type=int, default=None, help="Limit number of PDFs to parse")
+    parser.add_argument("--skip-crawl", action="store_true", help="Skip downloading; index local PDFs only")
+    parser.add_argument("--rebuild", action="store_true", help="Recreate local Qdrant index from scratch")
+    parser.add_argument("--no-tables", action="store_true", help="Disable PDF table-to-Markdown extraction")
     args = parser.parse_args()
 
-    # ── Step 1: Crawl ─────────────────────────────────────────────────
     if not args.skip_crawl:
-        log.info("Step 1/3: Crawling RBI circular index...")
-        crawler = RBICrawler()
-        df      = crawler.run()
-        if df is None or df.empty:
-            log.error("Crawl returned no results. Check internet connection.")
-            return
-        log.info(f"Crawl complete — {len(df)} circulars in metadata")
+        log.info("Syncing RBI policies via Playwright...")
+        sync_rbi_policies()
     else:
-        existing = list(PDF_DIR.glob("*.pdf"))
-        log.info(f"Skipping crawl — {len(existing)} PDFs already in {PDF_DIR}")
+        existing = [p for p in PDF_DIR.glob("*") if p.suffix.lower() == ".pdf"]
+        log.info("Skipping crawl; found %d local PDFs in %s", len(existing), PDF_DIR)
 
-    # ── Step 2: Parse ─────────────────────────────────────────────────
-    log.info("Step 2/3: Parsing PDFs and chunking...")
-    parser_obj = PDFParser()
-    documents  = parser_obj.parse_all(limit=args.limit)
+    if args.rebuild and not QDRANT_URL and QDRANT_LOCAL_DIR.exists():
+        log.info("Removing existing local Qdrant index at %s", QDRANT_LOCAL_DIR)
+        shutil.rmtree(QDRANT_LOCAL_DIR, ignore_errors=True)
+
+    pdf_parser = PDFParser(extract_tables=not args.no_tables)
+    documents = pdf_parser.parse_all(limit=args.limit)
     if not documents:
-        log.error("No documents parsed — check PDF_DIR has files")
-        return
-    log.info(f"Parsed {len(documents)} chunks from PDFs")
+        log.error("No documents extracted; verify PDFs exist in %s", PDF_DIR)
+        sys.exit(1)
 
-    # ── Step 3: Embed ─────────────────────────────────────────────────
-    log.info("Step 3/3: Embedding and storing in ChromaDB...")
     embedder = Embedder()
-    embedder.embed_and_store(documents, incremental=True)
-
-    log.info(f"Ingestion complete. Total chunks in store: {embedder.collection.count()}")
+    added = embedder.embed_and_store(documents, incremental=not args.rebuild)
+    log.info("Ingestion finished: %d new chunks added, %d total in store", added, embedder.count())
 
 
 if __name__ == "__main__":

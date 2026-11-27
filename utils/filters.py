@@ -1,44 +1,34 @@
-# utils/filters.py
-# Helper functions to build ChromaDB metadata filter dicts.
-# ChromaDB where-clause syntax is strict — these helpers prevent mistakes.
-#
-# Usage:
-#   from utils.filters import by_department, by_year, combined
-#
-#   results = embedder.query(q, where=by_department("Monetary Policy"))
-#   results = embedder.query(q, where=by_year(2023))
-#   results = embedder.query(q, where=combined(dept="Payment Systems", year=2023))
+"""Metadata filter builders for Qdrant payload filtering."""
 
 
 def by_department(department: str) -> dict:
-    """Filter by exact department name."""
-    return {"department": {"$eq": department}}
+    return {"department": department}
 
 
-def by_year(year: int) -> dict:
-    """
-    Filter circulars by year.
-    Matches date strings containing the year e.g. '01/04/2023'.
-    """
-    return {"date": {"$contains": str(year)}}
+def by_year(year: int | str) -> dict:
+    return {"year": str(year)}
+
+
+def by_doc_type(doc_type: str) -> dict:
+    return {"doc_type": doc_type}
 
 
 def by_circular_no(circular_no: str) -> dict:
-    """Filter by exact circular number."""
-    return {"circular_no": {"$eq": circular_no}}
+    return {"circular_no": circular_no}
 
 
-def combined(dept: str = None, year: int = None) -> dict | None:
-    """
-    Build a combined filter. Returns None if no filters specified.
-    ChromaDB uses $and for multiple conditions.
-    """
+def combined(
+    dept: str | None = None,
+    year: int | str | None = None,
+    doc_type: str | None = None,
+) -> dict | None:
     conditions = []
     if dept:
-        conditions.append({"department": {"$eq": dept}})
+        conditions.append({"department": dept})
     if year:
-        conditions.append({"date": {"$contains": str(year)}})
-
+        conditions.append({"year": str(year)})
+    if doc_type:
+        conditions.append({"doc_type": doc_type})
     if not conditions:
         return None
     if len(conditions) == 1:
