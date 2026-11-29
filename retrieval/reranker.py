@@ -1,65 +1,64 @@
-# retrieval/reranker.py
-# Cross-encoder re-ranking: takes top-K chunks from hybrid search
-# and re-scores them using an LLM relevance check.
-#
-# Why: hybrid search ranks by similarity, not by answer quality.
-# Re-ranking moves the most *answerable* chunks to the top.
-#
-# Lightweight approach: ask LLM to score each chunk 0-10 for relevance.
-# Only run on final top-K (not the full collection).
+"""Local ONNX cross-encoder reranker via FastEmbed (zero API cost)."""
 
-import sys, logging
+import logging
+import re
+import sys
 from pathlib import Path
-from groq import Groq
+
 sys.path.append(str(Path(__file__).parent.parent))
-from config import GROQ_API_KEY, GROQ_MODEL
+from config import RERANKER_MODEL
 
 log = logging.getLogger(__name__)
 
-SCORE_PROMPT = """Rate how relevant this passage is for answering the query.
-Reply with ONLY a number from 0 to 10. Nothing else.
 
-Query: {query}
-Passage: {passage}
-Score:"""
+def _normalize_for_cross_encoder(text: str) -> str:
+    """Flatten Markdown table delimiters so MS-MARCO cross-encoders score table rows cleanly."""
+    cleaned = re.sub(r"\|[\s\-:]+\|", " ", text)
+    cleaned = cleaned.replace("|", " ")
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 class Reranker:
-    def __init__(self):
-        self.llm = Groq(api_key=GROQ_API_KEY)
-
-    def _score_chunk(self, query: str, text: str) -> float:
-        """Ask LLM to score one chunk. Returns 0.0 on failure."""
+    def __init__(self, model_name: str = RERANKER_MODEL):
+        self.model_name = model_name
+        self._model = None
         try:
-            resp = self.llm.chat.completions.create(
-                model="llama-3.1-8b-instant",   # use fast model for scoring
-                messages=[{"role": "user",
-                           "content": SCORE_PROMPT.format(
-                               query=query, passage=text[:500]
-                           )}],
-                temperature=0.0,
-                max_tokens=5,
-            )
-            score_str = resp.choices[0].message.content.strip()
-            return float(score_str)
-        except Exception:
-            return 0.0
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-    def rerank(self, query: str, chunks: list, top_k: int = 3) -> list:
-        """
-        Re-ranks chunks by LLM relevance score.
-        Returns top_k most relevant chunks.
-        Only use when answer quality matters more than speed.
-        """
-        if not chunks:
-            return chunks
+            self._model = TextCrossEncoder(model_name=model_name)
+            log.info("Loaded ONNX reranker: %s", model_name)
+        except Exception as exc:
+            log.warning("Cross-encoder reranker unavailable (%s); falling back to RRF order", exc)
 
-        log.info(f"Re-ranking {len(chunks)} chunks...")
-        scored = []
+    def rerank(self, query: str, chunks: list[dict], top_k: int = 5) -> list[dict]:
+        if not chunks or self._model is None:
+            return chunks[:top_k]
+
+        passages = []
         for c in chunks:
-            score = self._score_chunk(query, c["text"])
-            scored.append({**c, "rerank_score": score})
+            subj = c.get("metadata", {}).get("subject", "")
+            text = _normalize_for_cross_encoder(c.get("text", ""))[:1400]
+            passages.append(f"{subj}. {text}" if subj else text)
 
-        scored.sort(key=lambda x: x["rerank_score"], reverse=True)
-        log.info(f"Top rerank score: {scored[0]['rerank_score']:.1f}")
-        return scored[:top_k]
+        try:
+            scores = [float(s) for s in self._model.rerank(query, passages)]
+        except Exception as exc:
+            log.warning("Reranking failed: %s", exc)
+            return chunks[:top_k]
+
+        # Blend upstream BGE+BM25 RRF rank (55%) with cross-encoder rank (45%)
+        ce_order = sorted(range(len(chunks)), key=lambda i: (-scores[i], i))
+        ce_rank = {idx: rank for rank, idx in enumerate(ce_order, 1)}
+
+        rescored = []
+        for idx, c in enumerate(chunks):
+            upstream_rank = idx + 1
+            blended = 0.55 / (10 + upstream_rank) + 0.45 / (10 + ce_rank[idx])
+            rescored.append({
+                **c,
+                "rerank_score": scores[idx],
+                "score": blended,
+            })
+
+        rescored.sort(key=lambda x: x["score"], reverse=True)
+        return rescored[:top_k]
