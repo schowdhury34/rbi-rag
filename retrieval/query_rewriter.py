@@ -1,56 +1,88 @@
-# retrieval/query_rewriter.py
-# Rewrites vague user queries into more precise retrieval-friendly versions
-# before sending to the vector store.
-#
-# Problem: users ask "what about KYC?" — too vague for good retrieval.
-# Solution: LLM rewrites it to "KYC requirements and document verification
-#           guidelines for bank account opening per RBI circular"
-#
-# This is a lightweight single LLM call — runs before retrieval.
+"""History-aware query condenser and abbreviation expander for RBI search."""
 
-import sys, logging
+import logging
+import re
+import sys
 from pathlib import Path
-from groq import Groq
+
 sys.path.append(str(Path(__file__).parent.parent))
-from config import GROQ_API_KEY, GROQ_MODEL
+from llm.client import LLMClient, get_llm_client
 
 log = logging.getLogger(__name__)
 
-REWRITE_PROMPT = """You are a query rewriting assistant for an RBI regulatory document search system.
-Rewrite the user's query to be more precise and retrieval-friendly.
-- Expand abbreviations (KYC, MCLR, LRS, PSL, CRR, SLR, NPA, NBFC, etc.)
-- Add relevant regulatory context
-- Keep it concise — one sentence max
-- Do NOT answer the query, only rewrite it
+_FOLLOWUP_CUES = re.compile(
+    r"\b("
+    r"what about|how about|and for|and what|same for|what else|anything else|"
+    r"more details?|elaborate|explain (it|that|this|more|further)|"
+    r"it|its|they|them|their|this|that|these|those|above|previous|former|latter"
+    r")\b",
+    re.IGNORECASE,
+)
 
-Original query: {query}
-Rewritten query:"""
+STANDALONE_PROMPT = """Rewrite the user's question into one concise, self-contained search query for Reserve Bank of India regulatory circulars.
+Rules:
+- If recent conversation history is provided below, resolve follow-up references using that context.
+- Expand common RBI abbreviations (KYC, MCLR, LRS, PSL, CRR, SLR, LAF, NPA, NBFC, UCB, HFC, SFB, RRB, PPI, PCA, LCR, NSFR, IRAC, ECB).
+- Keep exact key terms like "policy repo rate", "Cash Reserve Ratio", "Statutory Liquidity Ratio" intact.
+- Return ONLY the rewritten query as a single sentence. Do not answer it.
+
+{history_block}User question: {query}
+Search query:"""
+
+
+def is_followup_query(query: str) -> bool:
+    """Return True only when the query depends on prior conversation turns."""
+    q = query.strip()
+    if not q:
+        return False
+    if _FOLLOWUP_CUES.search(q):
+        return True
+    # Very short fragments without an explicit question stem (e.g. "Small Finance Banks?")
+    words = q.split()
+    if len(words) <= 3 and not re.match(r"^(what|define|explain|how|list)\b", q, re.IGNORECASE):
+        return True
+    return False
+
+
+def _format_history(history: list[dict] | None, max_turns: int = 4) -> str:
+    if not history:
+        return ""
+    # Skip prior abstention messages so a previous miss does not taint later queries
+    filtered = [
+        m for m in history[-max_turns:]
+        if "could not find this in the indexed circulars" not in str(m.get("content", "")).lower()
+    ]
+    if not filtered:
+        return ""
+    lines = ["Recent conversation:"]
+    for msg in filtered:
+        role = "User" if msg.get("role") == "user" else "Assistant"
+        snippet = str(msg.get("content", "")).strip().replace("\n", " ")[:240]
+        if snippet:
+            lines.append(f"{role}: {snippet}")
+    return "\n".join(lines) + "\n\n" if len(lines) > 1 else ""
 
 
 class QueryRewriter:
-    def __init__(self):
-        if not GROQ_API_KEY:
-            raise ValueError("GROQ_API_KEY not set")
-        self.llm = Groq(api_key=GROQ_API_KEY)
+    def __init__(self, llm: LLMClient | None = None):
+        self.llm = llm or get_llm_client()
 
-    def rewrite(self, query: str) -> str:
-        """
-        Rewrites a query for better retrieval.
-        Falls back to original query if rewriting fails.
-        """
+    def rewrite(self, query: str, history: list[dict] | None = None) -> str:
+        use_history = history if is_followup_query(query) else None
+        history_block = _format_history(use_history)
+        prompt = STANDALONE_PROMPT.format(history_block=history_block, query=query)
         try:
-            resp = self.llm.chat.completions.create(
-                model=GROQ_MODEL,
-                messages=[
-                    {"role": "user",
-                     "content": REWRITE_PROMPT.format(query=query)}
-                ],
+            raw = self.llm.complete(
+                [{"role": "user", "content": prompt}],
+                fast=True,
                 temperature=0.0,
-                max_tokens=100,
+                max_tokens=200,
             )
-            rewritten = resp.choices[0].message.content.strip()
-            log.info(f"Query rewrite: '{query}' -> '{rewritten}'")
+            rewritten = raw.strip().strip('"').strip("'").strip()
+            if not rewritten:
+                return query
+            log.info("Rewritten query: %r -> %r (followup=%s)", query, rewritten, bool(use_history))
             return rewritten
-        except Exception as e:
-            log.warning(f"Query rewrite failed, using original: {e}")
-            return query   # graceful fallback
+        except Exception as exc:
+            log.warning("Query rewrite failed, falling back to original: %s", exc)
+            return query
