@@ -1,5 +1,7 @@
-# run.py — convenience script to run the Streamlit app locally
-# Usage: python run.py
-import subprocess, sys
+"""Convenience launcher for the local Streamlit app."""
 
-subprocess.run([sys.executable, "-m", "streamlit", "run", "app/streamlit_app.py"])
+import subprocess
+import sys
+
+if __name__ == "__main__":
+    raise SystemExit(subprocess.call([sys.executable, "-m", "streamlit", "run", "app/streamlit_app.py"]))
