@@ -1,76 +1,64 @@
-# scripts/test_pipeline.py
-# Quick smoke test — verifies the full pipeline is working end to end.
-# Run after ingestion to confirm everything is wired correctly.
-#
-# Usage:
-#   python scripts/test_pipeline.py
+"""End-to-end smoke test verifying vector index, retrieval, and answer generation."""
 
-import sys, logging
+import sys
 from pathlib import Path
+
 sys.path.append(str(Path(__file__).parent.parent))
-
-from utils.logger import setup_logging
-from retrieval.rag_chain import RAGChain
 from ingest.embedder import Embedder
+from retrieval.rag_chain import RAGChain
+from utils.logger import setup_logging
 
-setup_logging(level="WARNING")   # suppress info noise during test
-log = logging.getLogger(__name__)
+setup_logging(level="WARNING")
 
 TEST_QUERIES = [
-    "What are the KYC guidelines for bank account opening?",
-    "Explain MCLR and how it is calculated",
-    "What is the Cash Reserve Ratio?",
-    "What are the Basel III capital requirements?",
-    "What are RBI guidelines for digital lending?",
+    "What are the Priority Sector Lending targets for commercial banks?",
+    "What are the KYC customer due diligence requirements for banks?",
+    "What are the CRR and SLR requirements for commercial banks?",
+    "What are the foreign exchange remittance limits under LRS?",
+    "What are the RBI guidelines for Prepaid Payment Instruments (PPIs)?",
 ]
 
 
-def main():
-    print("\n── RBI RAG Pipeline Test ──────────────────────────")
-
-    # Check collection has data
-    try:
-        count = Embedder().collection.count()
-    except Exception as e:
-        print(f"\n❌ Cannot connect to vector store: {e}")
-        print("   Run ingestion first: python scripts/run_ingestion.py")
-        return
-
+def main() -> None:
+    embedder = Embedder()
+    count = embedder.count()
     if count == 0:
-        print("\n❌ Vector store is empty. Run ingestion first.")
-        return
+        print("ERROR: Vector store is empty. Run `python scripts/run_ingestion.py --skip-crawl` first.")
+        sys.exit(1)
 
-    print(f"\n✅ Vector store: {count:,} chunks")
+    print(f"Vector store ready: {count:,} passages across {len(embedder.get_unique_circulars())} circulars")
+    rag = RAGChain(use_rewriter=True, use_reranker=True, embedder=embedder)
+    print(f"Active LLM: {rag.model_label}\n")
 
-    # Load RAG chain
-    try:
-        rag = RAGChain(use_rewriter=True)
-        print("✅ RAGChain loaded\n")
-    except ValueError as e:
-        print(f"\n❌ {e}")
-        return
-
-    # Run test queries
-    passed, failed = 0, 0
+    passed = failed = 0
     for q in TEST_QUERIES:
         try:
-            result = rag.answer(q, top_k=3, return_sources=True)
-            ans    = result["answer"]
-            srcs   = result["sources"]
-            status = "✅" if len(ans) > 50 and srcs else "⚠️ "
-            if len(ans) > 50 and srcs: passed += 1
-            else: failed += 1
-            print(f"{status} {q[:55]}")
-            print(f"   Answer: {ans[:120].strip()}...")
+            res = rag.answer(q, top_k=5, return_sources=True)
+            ans = res["answer"]
+            srcs = res["sources"]
+            ok = (
+                len(ans) > 60
+                and bool(srcs)
+                and "could not find this in the indexed circulars" not in ans.lower()
+            )
+            status = "PASS" if ok else "FAIL"
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+            print(f"[{status}] {q}")
+            print(f"  Answer : {ans[:150].replace(chr(10), ' ')}...")
             if srcs:
-                print(f"   Source: {srcs[0].get('circular_no','N/A')} ({srcs[0].get('date','N/A')})")
+                top = srcs[0]
+                print(f"  Source : {top.get('circular_no', 'N/A')} ({top.get('date', 'N/A')}) p.{top.get('page', 'N/A')}")
             print()
-        except Exception as e:
-            print(f"❌ {q[:55]}")
-            print(f"   Error: {e}\n")
+        except Exception as exc:
+            print(f"[FAIL] {q} -> {exc}\n")
             failed += 1
 
-    print(f"── Results: {passed} passed, {failed} failed ──────────────")
+    print(f"Results: {passed} passed, {failed} failed")
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

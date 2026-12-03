@@ -1,0 +1,44 @@
+"""Unit tests for PDF table extraction, text cleaning, and running-header stripping."""
+
+from ingest.pdf_parser import _strip_repeated_headers_footers, _table_to_markdown, clean_text
+
+
+def test_clean_text_preserves_mid_table_numbers():
+    raw = "6\n\nTotal Priority Sector\n40\nper cent of ANBC\n\n12"
+    cleaned = clean_text(raw)
+    assert "40" in cleaned
+    assert "per cent of ANBC" in cleaned
+    # Leading/trailing page numbers removed
+    assert not cleaned.startswith("6\n")
+    assert not cleaned.endswith("\n12")
+
+
+def test_clean_text_preserves_rbi_mid_sentence():
+    raw = "RESERVE BANK OF INDIA\nPrior approval of Reserve Bank of India is required."
+    cleaned = clean_text(raw)
+    assert cleaned == "Prior approval of Reserve Bank of India is required."
+
+
+def test_strip_repeated_headers_removes_running_title_after_page_one():
+    header = "Master Directions - Priority Sector Lending - 2025"
+    pages = [
+        {"page_num": i, "text": f"{header}\n{i}\nSubstantive body text for page {i}."}
+        for i in range(1, 7)
+    ]
+    cleaned = _strip_repeated_headers_footers(pages)
+    assert header in cleaned[0]["text"]
+    for p in cleaned[1:]:
+        assert header not in p["text"]
+        assert f"Substantive body text for page {p['page_num']}." in p["text"]
+
+
+def test_table_to_markdown_formats_grid():
+    rows = [
+        ["Category", "Domestic Banks", "RRBs"],
+        ["Total PSL", "40% of ANBC", "75% of ANBC"],
+        ["Agriculture", "18% of ANBC", "18% of ANBC"],
+    ]
+    md = _table_to_markdown(rows)
+    assert "| Category | Domestic Banks | RRBs |" in md
+    assert "| --- | --- | --- |" in md
+    assert "| Total PSL | 40% of ANBC | 75% of ANBC |" in md
