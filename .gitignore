@@ -1,13 +1,20 @@
 __pycache__/
 *.pyc
+.pytest_cache/
 .env
 logs/
 .DS_Store
 .venv/
 
-# Keep data folder but exclude large/sensitive items
-#data/chroma_db/
+# Local PDFs and legacy ChromaDB (cloud deployments use Qdrant Cloud + weekly GitHub Actions sync)
+data/pdfs/*.pdf
+data/pdfs/*.PDF
+data/chroma_db/
+data/qdrant_db/.lock
 data/metadata.csv
 
-# Keep benchmarks
+# Keep catalog manifest, pre-built Qdrant fallback index, and evaluation benchmarks tracked
+!data/catalog.json
+!data/qdrant_db/meta.json
+!data/qdrant_db/collection/**
 !benchmarks/*.csv
