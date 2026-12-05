@@ -1,6 +1,6 @@
 # Independent Cloud Deployment Guide ($0/month)
 
-This setup runs the app 24/7 on the internet with weekly automated RBI circular updates and zero dependency on your local machine.
+This setup runs the app 24/7 on the internet with daily automated RBI circular updates and zero dependency on your local machine.
 
 ## 1. Provision Qdrant Cloud (Free Forever 1 GB Cluster)
 
@@ -25,14 +25,14 @@ python scripts/run_ingestion.py --skip-crawl
 
 This embeds all locally scraped RBI PDFs with FastEmbed ONNX and upserts them into your Qdrant Cloud cluster. After this initial upload, GitHub Actions handles ongoing updates automatically.
 
-## 4. Enable Weekly Automated Sync (GitHub Actions)
+## 4. Enable Daily Automated Sync (GitHub Actions)
 
 In your GitHub repository go to **Settings -> Secrets and variables -> Actions** and add:
 
 - `QDRANT_URL`
 - `QDRANT_API_KEY`
 
-The workflow at `.github/workflows/sync_circulars.yml` runs every Monday at 02:30 UTC (and can also be triggered manually from the **Actions** tab) to crawl newly published RBI circulars, parse tables, and upsert only new passages to Qdrant Cloud.
+The workflow at `.github/workflows/sync_circulars.yml` runs every day at 02:30 UTC / 08:00 IST (and can also be triggered manually from the **Actions** tab in `daily` or `full` mode) to crawl newly published RBI circulars, parse tables, and upsert only new passages to Qdrant Cloud.
 
 ## 5. Deploy the UI on Streamlit Community Cloud
 

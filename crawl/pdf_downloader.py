@@ -1,6 +1,7 @@
 """Playwright-based RBI policy downloader and metadata catalog builder."""
 
 import argparse
+from datetime import datetime
 import json
 import logging
 import re
@@ -502,7 +503,7 @@ def download_archive_notifications(
                 r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}",
                 page_txt,
             )
-            date_str = dt_m.group(0) if dt_m else "2026"
+            date_str = dt_m.group(0) if dt_m else str(datetime.now().year)
 
             if _download_pdf_via_playwright(context, pdf_url, dest):
                 ok += 1
@@ -560,7 +561,7 @@ def download_master_circulars(
             if key not in catalog:
                 catalog[key] = {
                     "circular_no": f"MC/{fname}",
-                    "date": "2026",
+                    "date": str(datetime.now().year),
                     "department": "Master Circular",
                     "subject": item["text"] or Path(fname).stem,
                     "doc_type": "Master Circular",
@@ -573,6 +574,168 @@ def download_master_circulars(
         time.sleep(0.5)
 
     return ok, fail
+
+
+def sync_daily_updates(notification_limit: int = 20) -> tuple[dict[str, dict], list[Path]]:
+    """Fast daily sync: download only newly published notifications and updated Master Directions."""
+    PDF_DIR.mkdir(parents=True, exist_ok=True)
+    catalog = _seed_existing_metadata(load_catalog())
+    known_files = set(catalog.keys())
+    known_md_subjects = {
+        meta.get("circular_no", ""): meta.get("subject", "")
+        for meta in catalog.values()
+        if meta.get("doc_type") == "Master Direction"
+    }
+
+    session = requests.Session()
+    session.headers.update({"User-Agent": BROWSER_UA})
+
+    # Detect any Master Directions whose live title changed (e.g. updated amendment date)
+    live_titles = _fetch_live_direction_titles(session)
+    updated_md_ids: list[int] = []
+    for did in CURATED_MASTER_DIRECTIONS:
+        circ_key = f"MD/{did}"
+        live_title = live_titles.get(did, "").strip()
+        prev_title = known_md_subjects.get(circ_key, "").strip()
+        if not prev_title or (live_title and live_title != prev_title):
+            updated_md_ids.append(did)
+
+    new_paths: list[Path] = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(user_agent=BROWSER_UA, accept_downloads=True)
+
+        warm = context.new_page()
+        try:
+            warm.goto(RBI_BASE_URL, wait_until="domcontentloaded", timeout=30000)
+            time.sleep(1.5)
+        finally:
+            warm.close()
+
+        # 1. Check latest Circular Index notifications not yet in catalog
+        try:
+            resp = session.get(RBI_CIRCULAR_INDEX, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "html.parser")
+            table = soup.find("table", {"class": "tablebg"})
+            if table:
+                for row in table.find_all("tr")[1 : notification_limit + 1]:
+                    cols = row.find_all("td")
+                    if len(cols) < 4:
+                        continue
+                    link = cols[0].find("a", href=True)
+                    if not link:
+                        continue
+                    circ_no = link.get_text(" ", strip=True)
+                    date_str = cols[1].get_text(" ", strip=True)
+                    dept = cols[2].get_text(" ", strip=True)
+                    subject = cols[3].get_text(" ", strip=True)
+                    detail_url = urljoin(f"{RBI_BASE_URL}/Scripts/", link["href"].strip())
+                    try:
+                        r = session.get(detail_url, timeout=REQUEST_TIMEOUT)
+                        r.raise_for_status()
+                        pdf_url = _extract_pdf_link_from_html(r.text, detail_url)
+                    except Exception as exc:
+                        log.warning("Failed detail page %s: %s", detail_url, exc)
+                        continue
+                    if not pdf_url:
+                        continue
+                    fname = pdf_url.split("/")[-1].split("?")[0]
+                    if not fname.lower().endswith(".pdf"):
+                        slug = re.sub(r"[^A-Za-z0-9]+", "_", circ_no)[:40]
+                        fname = f"{slug}.pdf"
+                    if fname.lower() in known_files:
+                        continue
+                    dest = PDF_DIR / fname
+                    if _download_pdf_via_playwright(context, pdf_url, dest):
+                        known_files.add(fname.lower())
+                        new_paths.append(dest)
+                        catalog[fname.lower()] = {
+                            "circular_no": circ_no,
+                            "date": date_str,
+                            "department": dept or "Department of Regulation",
+                            "subject": subject,
+                            "doc_type": "Notification",
+                            "detail_url": detail_url,
+                            "pdf_url": pdf_url,
+                            "filename": fname,
+                        }
+                    time.sleep(0.4)
+        except Exception as exc:
+            log.warning("Daily circular index check failed: %s", exc)
+
+        # 2. Check latest NotificationUser.aspx archive entries not yet in catalog
+        try:
+            resp = session.get(NOTIFICATIONS_ARCHIVE_URL, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "html.parser")
+            seen_ids: set[str] = set()
+            entries: list[tuple[str, str]] = []
+            for a in soup.find_all("a", href=True):
+                m = re.search(r"NotificationUser\.aspx\?Id=(\d+)", a["href"], re.I)
+                txt = a.get_text(" ", strip=True)
+                if m and txt and m.group(1) not in seen_ids:
+                    seen_ids.add(m.group(1))
+                    entries.append((urljoin(NOTIFICATIONS_ARCHIVE_URL, a["href"]), txt))
+            for detail_url, subject in entries[:notification_limit]:
+                try:
+                    r = session.get(detail_url, timeout=REQUEST_TIMEOUT)
+                    r.raise_for_status()
+                    pdf_url = _extract_pdf_link_from_html(r.text, detail_url)
+                    if not pdf_url:
+                        continue
+                    fname = pdf_url.split("/")[-1].split("?")[0]
+                    if not fname.lower().endswith(".pdf") or fname.lower() in known_files:
+                        continue
+                    page_txt = BeautifulSoup(r.text, "html.parser").get_text(" ", strip=True)
+                    circ_m = re.search(r"RBI/[A-Za-z0-9/\-]+", page_txt)
+                    circ_no = circ_m.group(0) if circ_m else Path(fname).stem
+                    dt_m = re.search(
+                        r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}",
+                        page_txt,
+                    )
+                    date_str = dt_m.group(0) if dt_m else str(datetime.now().year)
+                    dest = PDF_DIR / fname
+                    if _download_pdf_via_playwright(context, pdf_url, dest):
+                        known_files.add(fname.lower())
+                        new_paths.append(dest)
+                        catalog[fname.lower()] = {
+                            "circular_no": circ_no,
+                            "date": date_str,
+                            "department": "Department of Regulation",
+                            "subject": subject,
+                            "doc_type": "Notification",
+                            "detail_url": detail_url,
+                            "pdf_url": pdf_url,
+                            "filename": fname,
+                        }
+                    time.sleep(0.4)
+                except Exception as exc:
+                    log.warning("Failed archive notification %s: %s", detail_url, exc)
+        except Exception as exc:
+            log.warning("Daily archive check failed: %s", exc)
+
+        # 3. Re-download any curated Master Direction whose title updated on rbi.org.in
+        if updated_md_ids:
+            log.info("Detected %d updated Master Directions: %s", len(updated_md_ids), updated_md_ids)
+            for did in updated_md_ids:
+                for old_name in (f"MD_{did}.pdf", f"MD_{did}_Archives.pdf"):
+                    old_path = PDF_DIR / old_name
+                    if old_path.exists():
+                        old_path.unlink()
+                catalog.pop(f"md_{did}_archives.pdf", None)
+            download_master_directions(context, session, catalog, direction_ids=updated_md_ids)
+            for did in updated_md_ids:
+                dest = PDF_DIR / f"MD_{did}.pdf"
+                if _is_valid_pdf(dest):
+                    new_paths.append(dest)
+
+        browser.close()
+
+    if new_paths:
+        save_catalog(catalog)
+    log.info("Daily sync finished: %d new/updated PDFs downloaded", len(new_paths))
+    return catalog, new_paths
 
 
 def sync_rbi_policies(

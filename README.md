@@ -6,12 +6,12 @@
 
 A retrieval-augmented compliance assistant for Reserve Bank of India (RBI) Master Directions, Master Circulars, and regulatory notifications. Answers natural-language banking and compliance queries with exact circular numbers, dates, page numbers, quoted excerpts, and direct links to `rbi.org.in`.
 
-Built to run independently 24/7 on free-tier cloud infrastructure with automated weekly circular updates and zero dependency on a local machine.
+Built to run independently 24/7 on free-tier cloud infrastructure with automated daily circular updates and zero dependency on a local machine.
 
 ## Architecture
 
 ```
-Scheduled Sync (GitHub Actions - weekly)
+Scheduled Sync (GitHub Actions - daily)
   rbi.org.in -> Playwright crawler -> PyMuPDF table/text parser
              -> FastEmbed ONNX (BAAI/bge-small-en-v1.5)
              -> Qdrant Cloud (free 1 GB cluster)
@@ -37,7 +37,7 @@ Agent Mode (LangGraph)
 - **Full-Corpus Hybrid Retrieval & ONNX Reranking**: Combines Qdrant dense cosine search with a full-corpus inverted BM25 index (with recency weighting for newer notifications) and local ONNX cross-encoder reranking (`fastembed`, zero PyTorch overhead) to stay well inside Streamlit Community Cloud's 1 GB RAM limit.
 - **Dual-Provider LLM Routing**: Defaults to Google AI Studio (`gemini-3.5-flash` primary, `gemini-4-hydrogen` secondary, `gemini-3.5-flash-lite` query rewriter) and automatically falls back to Groq (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`) on rate limits or outages.
 - **Multi-Turn Memory, Filters, Registry & Export**: Resolves follow-up questions while isolating topic shifts, filters by Department, Document Type, and Year, provides a searchable **Circular Registry (`/stats`)** with department/year charts and clickable RBI links, and exports conversations as TXT or JSON.
-- **Automated Weekly Cloud Sync**: A scheduled GitHub Actions workflow crawls newly published RBI circulars and upserts only new passages incrementally into Qdrant Cloud.
+- **Automated Daily Cloud Sync**: A scheduled GitHub Actions workflow runs every day at 08:00 IST (02:30 UTC) to check `rbi.org.in` for newly published notifications and updated Master Directions, upserting only new passages into Qdrant Cloud.
 
 ## Local Setup
 
@@ -54,7 +54,8 @@ Add at least one LLM key (`GEMINI_API_KEY` and/or `GROQ_API_KEY`) to `.env`. Lea
 ### Sync & Ingest Policies
 
 ```bash
-python scripts/run_ingestion.py             # download new policies + parse + upsert
+python scripts/run_ingestion.py --daily      # fast daily check for new/updated circulars
+python scripts/run_ingestion.py              # full sync across all policies + upsert
 python scripts/run_ingestion.py --skip-crawl # re-index local PDFs only
 ```
 
@@ -96,7 +97,7 @@ app/pages/about.py            Architecture overview
 utils/intent.py               Zero-cost greeting, coverage, and latest routing
 utils/filters.py              Qdrant payload filter helpers
 scripts/run_ingestion.py      Ingestion CLI (used locally and in GitHub Actions)
-.github/workflows/            CI tests and weekly RBI sync job
+.github/workflows/            CI tests and daily RBI sync job
 tests/                        Unit and pipeline tests
 ```
 
@@ -109,7 +110,7 @@ tests/                        Unit and pipeline tests
 | LLM Provider | Groq-only (`llama-3.3-70b`) | Gemini (`gemini-3.5-flash`) + Groq (`gpt-oss-120b`) fallback | Avoids deprecated models and single-provider rate-limit failures |
 | PDF Extraction | Plain text extraction | Table-aware PyMuPDF (`find_tables`) | Preserves numeric target schedules (PSL, CRR/SLR, haircuts) without mangling rows |
 | Retrieval | Dense + top-N BM25 | Dense + full-corpus inverted BM25 + RRF + recency boost | Prevents short 1-page RBI notifications from being drowned out by long Master Directions |
-| Corpus Sync | Manual local re-index | Weekly GitHub Actions incremental upsert | Keeps the live cloud index updated automatically |
+| Corpus Sync | Manual local re-index | Daily GitHub Actions incremental upsert | Keeps the live cloud index updated automatically every day |
 
 ## Contributors
 

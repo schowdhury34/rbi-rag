@@ -99,7 +99,7 @@ class Embedder:
 
         if self.is_cloud:
             self.client = QdrantClient(url=self.url, api_key=self.api_key or None, timeout=30)
-            log.info("Connected to Qdrant Cloud (%s)", self.url)
+            log.info("Connected to Qdrant Cloud")
         else:
             local_path = _prepare_local_qdrant_dir()
             self.client = QdrantClient(path=str(local_path))
@@ -269,6 +269,17 @@ class Embedder:
             if offset is None:
                 break
         return passages
+
+    def delete_by_source(self, source_name: str) -> None:
+        """Delete all indexed passages belonging to a specific PDF source filename."""
+        if not source_name:
+            return
+        self.client.delete(
+            collection_name=COLLECTION_NAME,
+            points_selector=Filter(
+                must=[FieldCondition(key="source", match=MatchValue(value=source_name))]
+            ),
+        )
 
     def get_filter_options(self) -> dict[str, list[str]]:
         """Fetch distinct department, doc_type, and year values in a single scroll pass."""

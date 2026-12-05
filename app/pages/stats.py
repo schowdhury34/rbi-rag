@@ -39,7 +39,7 @@ dept_count = df["department"].nunique() if not df.empty else 0
 dated = [c for c in circulars if _date_sort_key(c.get("date", ""))[1] > 0]
 latest_date = max(dated, key=lambda c: _date_sort_key(c.get("date", ""))).get("date", "") if dated else ""
 if latest_date:
-    st.caption(f"Latest dated circular in index: **{latest_date}** | Automated weekly sync via GitHub Actions")
+    st.caption(f"Latest dated circular in index: **{latest_date}** | Automated daily sync via GitHub Actions")
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Policies", f"{len(circulars):,}")

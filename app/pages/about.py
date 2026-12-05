@@ -52,7 +52,7 @@ natural language with direct citations and official links back to `rbi.org.in`.
 1. A headless Playwright crawler downloads RBI Master Directions, Master Circulars, and recent notifications while recording official `rbi.org.in` page and PDF URLs in `data/catalog.json`.
 2. PyMuPDF extracts text and converts structured PDF tables into Markdown tables so rate schedules, ratios, and limits stay intact while stripping running headers and edge page numbers.
 3. Passages are embedded via ONNX (`{EMBEDDING_MODEL}` via FastEmbed — no PyTorch runtime overhead) and upserted idempotently into Qdrant Cloud (with local Qdrant fallback during development).
-4. A scheduled GitHub Actions workflow runs weekly to ingest newly published RBI circulars automatically without needing a local machine online.
+4. A scheduled GitHub Actions workflow runs daily (08:00 IST / 02:30 UTC) to ingest newly published RBI circulars and updated Master Directions automatically without needing a local machine online.
 
 ### Search Modes
 
