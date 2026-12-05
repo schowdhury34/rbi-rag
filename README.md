@@ -1,172 +1,100 @@
-# RBI Circular RAG System 🏦
+# RBI Circular RAG
 
-An open-source Retrieval-Augmented Generation system that indexes Reserve Bank of India regulatory circulars and answers compliance queries with source citations.
+A retrieval-augmented compliance assistant for Reserve Bank of India (RBI) Master Directions, Master Circulars, and regulatory notifications. Answers natural-language banking queries with exact circular numbers, dates, page numbers, quoted excerpts, and direct links to `rbi.org.in`.
 
-Built to solve a real problem in banking — manually searching hundreds of RBI circulars takes hours. This system answers in seconds with exact source citations.
-
----
-
-## What it does
-
-- Crawls and indexes RBI Master Circulars and year-archive circulars
-- Answers natural language queries about RBI regulations
-- Returns answers grounded in actual circular text with circular number, date, and department citations
-- Runs a hybrid BM25 + vector search pipeline with LLM-based query rewriting and re-ranking
-
----
+Designed to run independently in the cloud on free-tier infrastructure without requiring a local machine to stay online.
 
 ## Architecture
 
 ```
-OFFLINE
-────────────────────────────────────────────
-RBI Website → Playwright downloader
-→ PyMuPDF text extraction
-→ RecursiveCharacterTextSplitter (chunking)
-→ sentence-transformers (BAAI/bge-small-en-v1.5)
-→ ChromaDB (local vector store)
+Scheduled Sync (GitHub Actions - weekly)
+  rbi.org.in -> Playwright crawler -> PyMuPDF table/text parser
+             -> FastEmbed ONNX (BAAI/bge-small-en-v1.5)
+             -> Qdrant Cloud (free 1 GB cluster)
 
-ONLINE
-────────────────────────────────────────────
-User Query
-↓
-QueryRewriter (Groq Llama 3.3 70B)
-↓
-Hybrid BM25 + Vector Search
-↓
-LLM Re-ranker (cross-encoder scoring)
-↓
-Groq Llama 3.3 70B → Answer + Citations
-↓
-Streamlit UI
+Query Runtime (Streamlit Community Cloud)
+  User Query + Chat History
+    -> History-aware Query Rewriter (gemini-3.5-flash-lite / gpt-oss-20b)
+    -> Hybrid Search (Qdrant dense cosine + BM25 RRF)
+    -> Local ONNX Cross-Encoder Reranker (ms-marco-MiniLM-L-6-v2)
+    -> Streaming Answer (Gemini gemini-4-hydrogen -> Groq gpt-oss-120b fallback)
+    -> Citations with quoted excerpts & rbi.org.in links
 ```
 
----
+## Key Capabilities
 
-## Stack
+- **Broad RBI Policy Coverage**: Indexes 100+ RBI documents across Commercial Banks, NBFCs, Payment Systems, Foreign Exchange, Financial Markets, and Currency Management (KYC, Priority Sector Lending, CRR/SLR, ALM/LCR/NSFR, Stressed Assets, Basel III Capital Adequacy, Credit Facilities, Fraud Risk Management, Cybersecurity, PPIs, Payment Aggregators, LRS, ECB, Repo, and recent notifications).
+- **Table-Aware PDF Parsing**: Uses PyMuPDF `find_tables()` to preserve RBI target schedules, provisioning matrices, and ratio tables as structured Markdown tables while stripping repeated running headers and edge page numbers.
+- **Zero-PyTorch Cloud Runtime**: Uses ONNX Runtime via `fastembed` for both dense embeddings and local cross-encoder reranking, keeping memory footprint low enough for Streamlit Community Cloud's 1 GB tier.
+- **Dual-Provider LLM Routing**: Uses Google AI Studio (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`) as primary and automatically falls back to Groq (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`) on rate limits or outages.
+- **Multi-Turn Memory & Streaming**: Resolves follow-up questions using recent chat turns and streams grounded answers with quoted excerpts and clickable RBI source links.
+- **Automated Cloud Sync**: A weekly GitHub Actions workflow crawls new RBI circulars and upserts them incrementally into Qdrant Cloud.
 
-| Layer | Tool |
-|---|---|
-| PDF Crawling | Playwright (headless Chromium) |
-| PDF Parsing | PyMuPDF |
-| Chunking | LangChain RecursiveCharacterTextSplitter |
-| Embeddings | sentence-transformers BAAI/bge-small-en-v1.5 |
-| Vector Store | ChromaDB (local, persistent) |
-| Keyword Search | BM25 (rank-bm25) |
-| LLM | Groq API — Llama 3.3 70B |
-| Evaluation | RAGAS 0.4.3 (4 metrics, 20 Q&A pairs (7 used for reported scores)) |
-| UI | Streamlit |
-
----
-
-## Setup
+## Local Setup
 
 ```bash
 git clone https://github.com/schowdhury34/rbi-rag.git
 cd rbi-rag
-pip install -r requirements.txt
-cp .env.example .env        # add your GROQ_API_KEY
-```
-
-Install Playwright browser for PDF downloading:
-```bash
+pip install -r requirements-dev.txt
 playwright install chromium
+cp .env.example .env
 ```
 
----
+Add at least one LLM key (`GEMINI_API_KEY` and/or `GROQ_API_KEY`) to `.env`. Leaving `QDRANT_URL` blank uses local persistent Qdrant storage under `data/qdrant_db/`.
 
-## Usage
+### Sync & Ingest Policies
 
-### Download RBI circulars
 ```bash
-python crawl/pdf_downloader.py --limit 21
-```
-Uses a headless browser to bypass bot protection on rbidocs.rbi.org.in.
-
-### Ingest into vector store
-```bash
-python scripts/run_ingestion.py --skip-crawl
+python scripts/run_ingestion.py             # download new policies + parse + upsert
+python scripts/run_ingestion.py --skip-crawl # re-index local PDFs only
 ```
 
-### Launch the UI
+### Run the App
+
 ```bash
 python run.py
 ```
-Opens at http://localhost:8501
 
-### Run evaluation
+### Run Tests
+
 ```bash
-python eval/ragas_eval.py --mode rag --split dev --save
+pytest -q
+python scripts/test_pipeline.py
 ```
 
----
+## Independent Cloud Deployment
 
-## Evaluation Results
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the step-by-step free-tier setup across Qdrant Cloud, Google AI Studio, GitHub Actions, and Streamlit Community Cloud.
 
-
-
-| Metric | Score |
-|---|---|
-| Context Precision | 1.000 |
-| Context Recall | 0.639 |
-| Faithfulness | 0.500 |
-| Answer Relevancy | 0.366 |
-
-Evaluated on 7 dev-split questions using RAGAS 0.4.3 with Mistral 7B as local judge.
-Embedding model: BAAI/bge-small-en-v1.5 | Chunk size: 1400
-
----
-
-## Project Structure
+## Project Layout
 
 ```
-rbi-rag/
-├── config.py
-├── run.py
-├── crawl/
-│   ├── rbi_crawler.py          # year-archive circular crawler
-│   └── pdf_downloader.py       # Playwright-based PDF downloader
-├── ingest/
-│   ├── pdf_parser.py           # PyMuPDF text extraction + chunking
-│   └── embedder.py             # sentence-transformers + ChromaDB
-├── retrieval/
-│   ├── hybrid_search.py        # BM25 + vector fusion
-│   ├── rag_chain.py            # RAG pipeline (Groq or Ollama)
-│   ├── query_rewriter.py       # LLM query expansion
-│   └── reranker.py             # LLM cross-encoder re-ranking
-├── agent/
-│   └── rbi_agent.py            # LangGraph ReAct agent (WIP)
-├── eval/
-│   ├── eval_dataset.csv        # 20 Q&A pairs (7 used for reported scores)
-│   └── ragas_eval.py           # RAGAS evaluation pipeline
-├── benchmarks/                 # saved eval results
-├── scripts/
-│   ├── run_ingestion.py        # end-to-end ingestion pipeline
-│   └── test_pipeline.py        # smoke test
-├── app/
-│   └── streamlit_app.py        # multi-mode chat UI
-└── utils/
-    ├── logger.py
-    └── filters.py
+config.py                     Central config and secret loader
+run.py                        Local Streamlit launcher
+llm/client.py                 Gemini primary + Groq fallback streaming client
+crawl/pdf_downloader.py       Playwright downloader and catalog.json builder
+ingest/pdf_parser.py          Table-aware PyMuPDF parser and chunker
+ingest/embedder.py            Qdrant Cloud / local store with ONNX FastEmbed
+retrieval/query_rewriter.py   History-aware query condenser and expander
+retrieval/hybrid_search.py    Qdrant + BM25 RRF retrieval
+retrieval/reranker.py         Local ONNX cross-encoder reranker
+retrieval/rag_chain.py        Streaming RAG pipeline with excerpt citations
+agent/rbi_agent.py            LangGraph tool-calling agent
+app/streamlit_app.py          Chat UI (streaming, filters, citations, export)
+app/pages/stats.py            Searchable Circular Registry and index metrics
+app/pages/about.py            Architecture overview
+utils/intent.py               Zero-cost greeting and corpus overview routing
+utils/filters.py              Qdrant payload filter helpers
+scripts/run_ingestion.py      Ingestion CLI (used locally and in GitHub Actions)
+.github/workflows/            CI tests and weekly RBI sync job
+tests/                        Unit and pipeline tests
 ```
-
----
-
-## Notes
-
-- RBI's PDF infrastructure uses Akamai bot protection. Direct HTTP downloads return challenge pages. The Playwright downloader handles this by running a real browser session.
-- data/pdfs/ and data/chroma_db/ are tracked in git (37 RBI circulars, 2690 chunks). On Streamlit Cloud, ChromaDB is rebuilt in /tmp on first visit.
-- Agent mode (LangGraph ReAct) is functional in architecture but has a pending dependency issue with `langgraph.prebuilt.ToolNode` in langgraph 1.x.
-
----
 
 ## Contributors
 
-- [Samrat Chowdhury](https://github.com/schowdhury34) — RAG pipeline, crawler, evaluation
+- [Samrat Chowdhury](https://github.com/schowdhury34) — RAG pipeline, crawler, evaluation, cloud sync
 - [Nisha Chowdhury](https://github.com/G24AIT101) — Streamlit UI
-
----
 
 ## Disclaimer
 
-Educational and research use only. Always refer to official RBI circulars at rbi.org.in for compliance decisions.
+For educational and research reference only. Always verify compliance obligations against official circulars published at [rbi.org.in](https://rbi.org.in).
