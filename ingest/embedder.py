@@ -270,6 +270,28 @@ class Embedder:
                 break
         return passages
 
+    def get_filter_options(self) -> dict[str, list[str]]:
+        """Fetch distinct department, doc_type, and year values in a single scroll pass."""
+        rows = self._scroll_payloads(["department", "doc_type", "year"])
+        depts: set[str] = set()
+        doc_types: set[str] = set()
+        years: set[str] = set()
+        for r in rows:
+            d = str(r.get("department", "")).strip()
+            t = str(r.get("doc_type", "")).strip()
+            y = str(r.get("year", "")).strip()
+            if d:
+                depts.add(d)
+            if t:
+                doc_types.add(t)
+            if y:
+                years.add(y)
+        return {
+            "departments": sorted(depts),
+            "doc_types": sorted(doc_types),
+            "years": sorted(years, reverse=True),
+        }
+
     def get_departments(self) -> list[str]:
         rows = self._scroll_payloads(["department"])
         return sorted({str(r.get("department", "")).strip() for r in rows if str(r.get("department", "")).strip()})

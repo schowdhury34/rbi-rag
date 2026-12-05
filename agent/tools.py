@@ -15,12 +15,14 @@ log = logging.getLogger(__name__)
 
 _embedder: Embedder | None = None
 _search: HybridSearch | None = None
+_departments_cache: list[str] | None = None
 
 
 def set_embedder(embedder: Embedder, reranker=None) -> None:
-    global _embedder, _search
+    global _embedder, _search, _departments_cache
     _embedder = embedder
     _search = HybridSearch(embedder=embedder, reranker=reranker, use_reranker=(reranker is not None))
+    _departments_cache = None
 
 
 def get_embedder() -> Embedder:
@@ -69,7 +71,10 @@ def _with_excerpts(results: list[dict]) -> list[dict]:
 
 
 def _resolve_department(department: str) -> str | None:
-    available = get_embedder().get_departments()
+    global _departments_cache
+    if _departments_cache is None:
+        _departments_cache = get_embedder().get_departments()
+    available = _departments_cache
     target = department.strip().lower()
     for d in available:
         if d.lower() == target:
@@ -80,25 +85,25 @@ def _resolve_department(department: str) -> str | None:
     return None
 
 
-def _run_vector_search(query: str) -> tuple[str, list[dict]]:
-    results = get_search().search(query, top_k=5)
+def _run_vector_search(query: str, top_k: int = 5) -> tuple[str, list[dict]]:
+    results = get_search().search(query, top_k=top_k)
     return _format_results(results, query), _with_excerpts(results)
 
 
-def _run_department_search(query: str, department: str) -> tuple[str, list[dict]]:
+def _run_department_search(query: str, department: str, top_k: int = 5) -> tuple[str, list[dict]]:
     resolved = _resolve_department(department)
     if resolved:
-        results = get_search().search(query, top_k=5, filters=by_department(resolved))
+        results = get_search().search(query, top_k=top_k, filters=by_department(resolved))
         if results:
             return _format_results(results, resolved), _with_excerpts(results)
-    results = get_search().search(f"{query} {department}", top_k=5)
+    results = get_search().search(f"{query} {department}", top_k=top_k)
     return _format_results(results, department), _with_excerpts(results)
 
 
-def _run_circular_summary(circular_no: str) -> tuple[str, list[dict]]:
-    results = get_embedder().query(circular_no, top_k=6, where=by_circular_no(circular_no))
+def _run_circular_summary(circular_no: str, top_k: int = 6) -> tuple[str, list[dict]]:
+    results = get_embedder().query(circular_no, top_k=top_k, where=by_circular_no(circular_no))
     if not results:
-        results = get_search().search(circular_no, top_k=5)
+        results = get_search().search(circular_no, top_k=min(top_k, 5))
     return _format_results(results, circular_no), _with_excerpts(results)
 
 
@@ -135,18 +140,18 @@ def circular_summary(circular_no: str) -> str:
         return f"Could not retrieve circular: {circular_no}"
 
 
-def execute_tool_with_sources(name: str, args: dict) -> tuple[str, list[dict]]:
+def execute_tool_with_sources(name: str, args: dict, top_k: int = 5) -> tuple[str, list[dict]]:
     try:
         if name == "vector_search":
-            return _run_vector_search(args.get("query", ""))
+            return _run_vector_search(args.get("query", ""), top_k=top_k)
         if name == "department_search":
-            return _run_department_search(args.get("query", ""), args.get("department", ""))
+            return _run_department_search(args.get("query", ""), args.get("department", ""), top_k=top_k)
         if name == "circular_summary":
-            return _run_circular_summary(args.get("circular_no", ""))
+            return _run_circular_summary(args.get("circular_no", ""), top_k=max(top_k, 5))
         return f"Unknown tool: {name}", []
     except Exception as exc:
         log.error("Tool %s failed: %s", name, exc)
-        return f"Tool '{name}' encountered an error: {exc}", []
+        return f"Tool '{name}' could not complete the search.", []
 
 
 ALL_TOOLS = [vector_search, department_search, circular_summary]

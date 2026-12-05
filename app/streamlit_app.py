@@ -1,5 +1,6 @@
 """Main Streamlit interface for querying indexed RBI circulars."""
 
+import logging
 import sys
 from pathlib import Path
 
@@ -8,14 +9,16 @@ import streamlit as st
 st.set_page_config(
     page_title="RBI Circular Assistant",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 sys.path.append(str(Path(__file__).parent.parent))
 from app.export import chat_to_json, chat_to_text
 from app.styles import inject_styles
-from config import PDF_DIR
+from config import GROQ_MODEL, PDF_DIR
 from utils.filters import combined as build_filters
+
+log = logging.getLogger(__name__)
 
 try:
     from agent.rbi_agent import run_agent
@@ -57,6 +60,18 @@ def load_rag(_embedder, _reranker):
     return RAGChain(embedder=_embedder, reranker=_reranker, use_reranker=True)
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def load_index_metadata(_embedder):
+    count = _embedder.count()
+    opts = _embedder.get_filter_options()
+    return count, opts["departments"], opts["doc_types"], opts["years"]
+
+
+def _safe_url(url: str) -> str:
+    val = str(url or "").strip()
+    return val if val.startswith(("https://", "http://")) else ""
+
+
 def _dedupe_sources(sources: list[dict]) -> list[dict]:
     seen = set()
     unique = []
@@ -85,8 +100,8 @@ def _render_sources(sources: list[dict], answer_text: str) -> None:
             dt = s.get("date") or "N/A"
             dept = s.get("department") or "N/A"
             page = s.get("page")
-            detail_url = s.get("detail_url") or ""
-            pdf_url = s.get("pdf_url") or ""
+            detail_url = _safe_url(s.get("detail_url") or "")
+            pdf_url = _safe_url(s.get("pdf_url") or "")
             excerpt = s.get("excerpt") or ""
 
             primary_url = detail_url or pdf_url
@@ -110,7 +125,7 @@ def _render_sources(sources: list[dict], answer_text: str) -> None:
 
 
 embedder = load_embedder()
-chunk_count = embedder.count()
+chunk_count, departments, doc_types, years = load_index_metadata(embedder)
 
 if chunk_count == 0:
     st.warning("No circulars are indexed yet. Run `python scripts/run_ingestion.py --skip-crawl` to populate the vector store.")
@@ -119,13 +134,10 @@ if chunk_count == 0:
 reranker = load_reranker()
 try:
     rag = load_rag(embedder, reranker)
-except ValueError as exc:
-    st.error(str(exc))
+except ValueError:
+    st.error("LLM configuration is incomplete. Please configure an API key in environment variables or Streamlit Secrets.")
     st.stop()
 
-departments = embedder.get_departments()
-doc_types = embedder.get_doc_types()
-years = embedder.get_years()
 storage_label = "Qdrant Cloud" if embedder.is_cloud else "Local Qdrant"
 
 if "messages" not in st.session_state:
@@ -133,7 +145,7 @@ if "messages" not in st.session_state:
 
 with st.sidebar:
     st.title("RBI Circulars")
-    st.caption(f"LLM: `{rag.model_label}`")
+    llm_caption = st.empty()
     st.caption(f"Store: `{storage_label}` ({chunk_count:,} passages)")
     st.divider()
 
@@ -148,32 +160,16 @@ with st.sidebar:
     )
 
     is_rag = mode == "RAG (Hybrid + Reranker)"
+    active_llm_label = rag.model_label if is_rag else f"Groq {GROQ_MODEL} (LangGraph Agent)"
+    llm_caption.caption(f"LLM: `{active_llm_label}`")
+
     dept_choice = st.selectbox("Department", ["All"] + departments, index=0, disabled=not is_rag)
     type_choice = st.selectbox("Document Type", ["All"] + doc_types, index=0, disabled=not is_rag)
     year_choice = st.selectbox("Year", ["All"] + years, index=0, disabled=not is_rag)
     top_k = st.slider("Passages to retrieve", 3, 10, 5)
     show_sources = st.toggle("Show sources and excerpts", value=True)
 
-    if st.session_state.messages:
-        st.divider()
-        col1, col2 = st.columns(2)
-        col1.download_button(
-            "Export TXT",
-            data=chat_to_text(st.session_state.messages),
-            file_name="rbi_chat_export.txt",
-            mime="text/plain",
-            use_container_width=True,
-        )
-        col2.download_button(
-            "Export JSON",
-            data=chat_to_json(st.session_state.messages),
-            file_name="rbi_chat_export.json",
-            mime="application/json",
-            use_container_width=True,
-        )
-        if st.button("Clear Conversation", use_container_width=True):
-            st.session_state.messages = []
-            st.rerun()
+    sidebar_actions = st.empty()
 
     st.divider()
     st.caption(
@@ -184,14 +180,14 @@ st.title("RBI Circular Assistant")
 st.caption(f"Mode: **{mode}** | {chunk_count:,} indexed passages | Multi-turn memory enabled")
 
 if not st.session_state.messages:
-    st.markdown("#### Sample Regulatory Queries")
+    st.markdown("#### Sample Queries")
     sample_questions = [
+        "What is the current RBI repo rate and standing deposit facility rate?",
+        "How much money can an individual remit abroad in a year under LRS?",
         "What are the Priority Sector Lending targets for commercial banks?",
         "What are the KYC customer due diligence requirements for banks?",
+        "What are RBI guidelines and limits for Prepaid Payment Instruments (PPIs)?",
         "What are the CRR and SLR maintenance requirements for commercial banks?",
-        "What are the foreign exchange remittance limits under LRS?",
-        "What are RBI guidelines for Prepaid Payment Instruments (PPIs)?",
-        "How are fraud cases classified and reported by banks to RBI?",
     ]
     cols = st.columns(2)
     for idx, q in enumerate(sample_questions):
@@ -225,11 +221,13 @@ def process_query(query: str) -> None:
                             embedder=embedder,
                             reranker=reranker,
                             history=prior_history,
+                            top_k=top_k,
                         )
                         answer_text = result["answer"]
                         sources = result.get("sources", [])
-                except Exception as exc:
-                    answer_text = f"Request failed: `{exc}`. Please try again."
+                except Exception:
+                    log.exception("Agent query failed")
+                    answer_text = "The agent could not complete this request right now. Please try again or switch to RAG mode."
             st.markdown(answer_text)
         else:
             filters = build_filters(
@@ -249,8 +247,9 @@ def process_query(query: str) -> None:
                 answer_text = st.write_stream(stream_gen)
                 if not isinstance(answer_text, str):
                     answer_text = str(answer_text or "")
-            except Exception as exc:
-                answer_text = f"Request failed: `{exc}`. Please try again."
+            except Exception:
+                log.exception("RAG query failed")
+                answer_text = "Unable to generate a response right now. Please try again in a moment."
                 st.markdown(answer_text)
 
         if show_sources and sources:
@@ -276,3 +275,25 @@ if prompt := st.chat_input("Ask a question about RBI regulations or follow up on
     with st.chat_message("user"):
         st.markdown(prompt)
     process_query(prompt)
+
+if st.session_state.messages:
+    with sidebar_actions.container():
+        st.divider()
+        col1, col2 = st.columns(2)
+        col1.download_button(
+            "Export TXT",
+            data=chat_to_text(st.session_state.messages),
+            file_name="rbi_chat_export.txt",
+            mime="text/plain",
+            use_container_width=True,
+        )
+        col2.download_button(
+            "Export JSON",
+            data=chat_to_json(st.session_state.messages),
+            file_name="rbi_chat_export.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+        if st.button("Clear Conversation", use_container_width=True):
+            st.session_state.messages = []
+            st.rerun()

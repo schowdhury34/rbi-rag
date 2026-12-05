@@ -94,6 +94,11 @@ def _date_sort_key(date_str: str) -> tuple[int, int, int]:
     return (int(ym.group(1)), 0, 0) if ym else (0, 0, 0)
 
 
+def _safe_http_url(url: str) -> str:
+    val = str(url or "").strip()
+    return val if val.startswith(("https://", "http://")) else ""
+
+
 def _build_latest_overview(embedder=None) -> str:
     if embedder is None:
         return "Latest RBI circulars are indexed in the vector store."
@@ -110,7 +115,7 @@ def _build_latest_overview(embedder=None) -> str:
         dt = c.get("date") or "N/A"
         dept = c.get("department") or "RBI"
         circ = c.get("circular_no") or ""
-        url = c.get("detail_url") or c.get("pdf_url")
+        url = _safe_http_url(c.get("detail_url") or c.get("pdf_url") or "")
         title = f"[{subj}]({url})" if url else subj
         lines.append(f"- **{dt}** — {title} (`{circ}`, {dept})")
     lines.append("\nYou can ask about any of these circulars or browse all indexed policies on the **Circular Registry** (`stats`) page.")
@@ -141,7 +146,7 @@ def _build_corpus_overview(embedder=None) -> str:
         for c in items[:15]:
             subj = c.get("subject") or c.get("circular_no") or c.get("source")
             dt = c.get("date")
-            url = c.get("detail_url") or c.get("pdf_url")
+            url = _safe_http_url(c.get("detail_url") or c.get("pdf_url") or "")
             label = f"[{subj}]({url})" if url else subj
             suffix = f" ({dt})" if dt else ""
             lines.append(f"- {label}{suffix}")

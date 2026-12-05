@@ -25,6 +25,7 @@ class AgentState(TypedDict):
     messages: Annotated[list, operator.add]
     sources: list
     tool_rounds: int
+    top_k: int
 
 
 AGENT_SYSTEM = """You are an RBI regulatory research assistant with search tools over indexed RBI circulars.
@@ -79,11 +80,12 @@ def tool_node(state: AgentState) -> dict:
     sources = list(state.get("sources", []))
     seen = {(s.get("source"), s.get("page"), s.get("chunk_id")) for s in sources}
 
+    top_k = max(3, min(int(state.get("top_k", 5)), 10))
     for tc in getattr(last, "tool_calls", []):
         name = tc.get("name", "")
         args = tc.get("args", {}) or {}
         tc_id = tc.get("id", name)
-        output, new_sources = execute_tool_with_sources(name, args)
+        output, new_sources = execute_tool_with_sources(name, args, top_k=top_k)
         tool_messages.append(ToolMessage(content=output, tool_call_id=tc_id, name=name))
         for s in new_sources:
             key = (s.get("source"), s.get("page"), s.get("chunk_id"))
@@ -134,6 +136,7 @@ def run_agent(
     embedder=None,
     reranker=None,
     history: list[dict] | None = None,
+    top_k: int = 5,
 ) -> dict:
     if embedder is not None:
         set_embedder(embedder, reranker=reranker)
@@ -159,6 +162,7 @@ def run_agent(
         "messages": lc_messages,
         "sources": [],
         "tool_rounds": 0,
+        "top_k": top_k,
     })
     final_msg = result["messages"][-1]
     answer = clean_markdown((final_msg.content if hasattr(final_msg, "content") else str(final_msg)) or "")

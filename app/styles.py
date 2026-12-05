@@ -39,25 +39,6 @@ def inject_styles() -> None:
             overflow-x: auto;
             max-width: 100%;
         }
-
-        .source-card {
-            border-left: 3px solid #1b4f72;
-            padding: 0.4rem 0.75rem;
-            margin-bottom: 0.6rem;
-            background-color: #f8fafc;
-            border-radius: 0 6px 6px 0;
-        }
-        .source-meta {
-            font-size: 0.82rem;
-            color: #57606a;
-            margin-bottom: 0.25rem;
-        }
-        .source-excerpt {
-            font-size: 0.84rem;
-            color: #24292f;
-            font-style: italic;
-            margin-top: 0.25rem;
-        }
         </style>
         """,
         unsafe_allow_html=True,

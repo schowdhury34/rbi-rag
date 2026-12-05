@@ -1,5 +1,6 @@
 """Searchable Circular Registry and index statistics page."""
 
+import logging
 import sys
 from pathlib import Path
 
@@ -9,27 +10,42 @@ import streamlit as st
 st.set_page_config(page_title="Circular Registry - RBI RAG", layout="wide")
 
 sys.path.append(str(Path(__file__).parent.parent.parent))
+from app.styles import inject_styles
 from ingest.embedder import get_shared_embedder
+from utils.intent import _date_sort_key
+
+log = logging.getLogger(__name__)
+inject_styles()
 
 st.title("Circular Registry & Index Stats")
 
-try:
+
+@st.cache_data(ttl=600, show_spinner="Loading circular registry...")
+def _load_registry():
     embedder = get_shared_embedder()
-    chunk_count = embedder.count()
-    circulars = embedder.get_unique_circulars()
-except Exception as exc:
-    st.error(f"Could not connect to vector store: {exc}")
+    return embedder.count(), embedder.get_unique_circulars(), embedder.is_cloud
+
+
+try:
+    chunk_count, circulars, is_cloud = _load_registry()
+except Exception:
+    log.exception("Failed to load circular registry")
+    st.error("Unable to connect to the vector store right now. Please refresh in a moment.")
     st.stop()
 
 df = pd.DataFrame(circulars) if circulars else pd.DataFrame()
 dept_count = df["department"].nunique() if not df.empty else 0
-storage_mode = "Qdrant Cloud" if embedder.is_cloud else "Local Qdrant"
+
+dated = [c for c in circulars if _date_sort_key(c.get("date", ""))[1] > 0]
+latest_date = max(dated, key=lambda c: _date_sort_key(c.get("date", ""))).get("date", "") if dated else ""
+if latest_date:
+    st.caption(f"Latest dated circular in index: **{latest_date}** | Automated weekly sync via GitHub Actions")
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Policies", f"{len(circulars):,}")
 c2.metric("Passages", f"{chunk_count:,}")
 c3.metric("Departments", f"{dept_count}")
-c4.metric("Storage", "Cloud" if embedder.is_cloud else "Local")
+c4.metric("Storage", "Cloud" if is_cloud else "Local")
 
 if df.empty:
     st.info("No circulars indexed yet.")
