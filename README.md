@@ -1,8 +1,12 @@
 # RBI Circular RAG
 
-A retrieval-augmented compliance assistant for Reserve Bank of India (RBI) Master Directions, Master Circulars, and regulatory notifications. Answers natural-language banking queries with exact circular numbers, dates, page numbers, quoted excerpts, and direct links to `rbi.org.in`.
+[![CI](https://github.com/schowdhury34/rbi-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/schowdhury34/rbi-rag/actions/workflows/ci.yml)
 
-Designed to run independently in the cloud on free-tier infrastructure without requiring a local machine to stay online.
+**Live App:** [rbi-circular-assistant.streamlit.app](https://rbi-circular-assistant.streamlit.app/)
+
+A retrieval-augmented compliance assistant for Reserve Bank of India (RBI) Master Directions, Master Circulars, and regulatory notifications. Answers natural-language banking and compliance queries with exact circular numbers, dates, page numbers, quoted excerpts, and direct links to `rbi.org.in`.
+
+Built to run independently 24/7 on free-tier cloud infrastructure with automated weekly circular updates and zero dependency on a local machine.
 
 ## Architecture
 
@@ -14,21 +18,26 @@ Scheduled Sync (GitHub Actions - weekly)
 
 Query Runtime (Streamlit Community Cloud)
   User Query + Chat History
+    -> Zero-cost Intent Router (greetings / coverage / latest circulars)
     -> History-aware Query Rewriter (gemini-3.5-flash-lite / gpt-oss-20b)
-    -> Hybrid Search (Qdrant dense cosine + BM25 RRF)
+    -> Hybrid Search (Qdrant dense cosine + full-corpus inverted BM25 RRF)
     -> Local ONNX Cross-Encoder Reranker (ms-marco-MiniLM-L-6-v2)
-    -> Streaming Answer (Gemini gemini-4-hydrogen -> Groq gpt-oss-120b fallback)
-    -> Citations with quoted excerpts & rbi.org.in links
+    -> Streaming Answer (gemini-3.5-flash -> gemini-4-hydrogen -> Groq gpt-oss-120b)
+    -> Citations with quoted excerpts & official rbi.org.in links
+
+Agent Mode (LangGraph)
+  ReAct tool-calling loop (vector_search, department_search, circular_summary)
 ```
 
 ## Key Capabilities
 
-- **Broad RBI Policy Coverage**: Indexes 100+ RBI documents across Commercial Banks, NBFCs, Payment Systems, Foreign Exchange, Financial Markets, and Currency Management (KYC, Priority Sector Lending, CRR/SLR, ALM/LCR/NSFR, Stressed Assets, Basel III Capital Adequacy, Credit Facilities, Fraud Risk Management, Cybersecurity, PPIs, Payment Aggregators, LRS, ECB, Repo, and recent notifications).
+- **Broad RBI Policy Coverage**: Indexes **121 RBI policy documents** (**8,277 searchable passages**) across **12 departments** — covering Commercial Banks, NBFCs, Payment Systems, Foreign Exchange, Financial Markets, and Currency Management (KYC, Priority Sector Lending, CRR/SLR, ALM/LCR/NSFR, Stressed Assets, Basel III Capital Adequacy, Credit Facilities, Fraud Risk Management, Cybersecurity, PPIs, Payment Aggregators, LRS, ECB, Repo, and recent notifications).
+- **Dual Search Modes**: Switch between **RAG (Hybrid + Reranker)** for fast streamed compliance lookups with metadata filters and **Agent (LangGraph)** for multi-step or circular-ID tool-calling (`vector_search`, `department_search`, `circular_summary`).
 - **Table-Aware PDF Parsing**: Uses PyMuPDF `find_tables()` to preserve RBI target schedules, provisioning matrices, and ratio tables as structured Markdown tables while stripping repeated running headers and edge page numbers.
-- **Zero-PyTorch Cloud Runtime**: Uses ONNX Runtime via `fastembed` for both dense embeddings and local cross-encoder reranking, keeping memory footprint low enough for Streamlit Community Cloud's 1 GB tier.
-- **Dual-Provider LLM Routing**: Uses Google AI Studio (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`) as primary and automatically falls back to Groq (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`) on rate limits or outages.
-- **Multi-Turn Memory & Streaming**: Resolves follow-up questions using recent chat turns and streams grounded answers with quoted excerpts and clickable RBI source links.
-- **Automated Cloud Sync**: A weekly GitHub Actions workflow crawls new RBI circulars and upserts them incrementally into Qdrant Cloud.
+- **Full-Corpus Hybrid Retrieval & ONNX Reranking**: Combines Qdrant dense cosine search with a full-corpus inverted BM25 index (with recency weighting for newer notifications) and local ONNX cross-encoder reranking (`fastembed`, zero PyTorch overhead) to stay well inside Streamlit Community Cloud's 1 GB RAM limit.
+- **Dual-Provider LLM Routing**: Defaults to Google AI Studio (`gemini-3.5-flash` primary, `gemini-4-hydrogen` secondary, `gemini-3.5-flash-lite` query rewriter) and automatically falls back to Groq (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`) on rate limits or outages.
+- **Multi-Turn Memory, Filters, Registry & Export**: Resolves follow-up questions while isolating topic shifts, filters by Department, Document Type, and Year, provides a searchable **Circular Registry (`/stats`)** with department/year charts and clickable RBI links, and exports conversations as TXT or JSON.
+- **Automated Weekly Cloud Sync**: A scheduled GitHub Actions workflow crawls newly published RBI circulars and upserts only new passages incrementally into Qdrant Cloud.
 
 ## Local Setup
 
@@ -76,19 +85,31 @@ crawl/pdf_downloader.py       Playwright downloader and catalog.json builder
 ingest/pdf_parser.py          Table-aware PyMuPDF parser and chunker
 ingest/embedder.py            Qdrant Cloud / local store with ONNX FastEmbed
 retrieval/query_rewriter.py   History-aware query condenser and expander
-retrieval/hybrid_search.py    Qdrant + BM25 RRF retrieval
+retrieval/hybrid_search.py    Qdrant + full-corpus BM25 RRF retrieval
 retrieval/reranker.py         Local ONNX cross-encoder reranker
 retrieval/rag_chain.py        Streaming RAG pipeline with excerpt citations
 agent/rbi_agent.py            LangGraph tool-calling agent
+agent/tools.py                vector_search, department_search, circular_summary
 app/streamlit_app.py          Chat UI (streaming, filters, citations, export)
 app/pages/stats.py            Searchable Circular Registry and index metrics
 app/pages/about.py            Architecture overview
-utils/intent.py               Zero-cost greeting and corpus overview routing
+utils/intent.py               Zero-cost greeting, coverage, and latest routing
 utils/filters.py              Qdrant payload filter helpers
 scripts/run_ingestion.py      Ingestion CLI (used locally and in GitHub Actions)
 .github/workflows/            CI tests and weekly RBI sync job
 tests/                        Unit and pipeline tests
 ```
+
+## Architecture Evolution
+
+| Component | Earlier Design | Current Design | Reason for Change |
+| --- | --- | --- | --- |
+| Vector Store | Local ChromaDB | Qdrant Cloud (free 1 GB) + local fallback | Cloud-native persistence and zero local machine dependency |
+| Embeddings & Reranker | PyTorch `sentence-transformers` | ONNX Runtime (`fastembed`) | Fits cleanly inside Streamlit Cloud's 1 GB RAM tier with fast cold starts |
+| LLM Provider | Groq-only (`llama-3.3-70b`) | Gemini (`gemini-3.5-flash`) + Groq (`gpt-oss-120b`) fallback | Avoids deprecated models and single-provider rate-limit failures |
+| PDF Extraction | Plain text extraction | Table-aware PyMuPDF (`find_tables`) | Preserves numeric target schedules (PSL, CRR/SLR, haircuts) without mangling rows |
+| Retrieval | Dense + top-N BM25 | Dense + full-corpus inverted BM25 + RRF + recency boost | Prevents short 1-page RBI notifications from being drowned out by long Master Directions |
+| Corpus Sync | Manual local re-index | Weekly GitHub Actions incremental upsert | Keeps the live cloud index updated automatically |
 
 ## Contributors
 

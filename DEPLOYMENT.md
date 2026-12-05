@@ -11,7 +11,7 @@ This setup runs the app 24/7 on the internet with weekly automated RBI circular 
 
 - **Primary — Google AI Studio (Gemini API):**
   1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and create an API key.
-  2. If you have **Google AI Pro**, claim your monthly Google Cloud credits inside Google AI Studio and attach them to your project for higher throughput alongside the free tier (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`).
+  2. If you have **Google AI Pro**, claim your monthly Google Cloud credits inside Google AI Studio and attach them to your project for higher throughput alongside the free tier (`gemini-3.5-flash`, `gemini-3.5-flash-lite`).
 - **Fallback — Groq Free Tier:**
   1. Create a free API key at [console.groq.com](https://console.groq.com) (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`).
 
