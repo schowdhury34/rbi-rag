@@ -75,27 +75,29 @@ class LLMClient:
             return f"Gemini {GEMINI_MODEL}"
         return f"Groq {GROQ_MODEL}"
 
-    def _gemini_complete(self, messages: list[dict], model: str, temperature: float, max_tokens: int) -> str:
+    def _gemini_config(self, system_text: str | None, temperature: float, max_tokens: int):
         from google.genai import types
 
-        system_text, contents = _split_system_and_contents(messages)
-        cfg = types.GenerateContentConfig(
+        kwargs = dict(
             system_instruction=system_text,
             temperature=temperature,
             max_output_tokens=max_tokens,
         )
+        try:
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+        except Exception:
+            pass
+        return types.GenerateContentConfig(**kwargs)
+
+    def _gemini_complete(self, messages: list[dict], model: str, temperature: float, max_tokens: int) -> str:
+        system_text, contents = _split_system_and_contents(messages)
+        cfg = self._gemini_config(system_text, temperature, max_tokens)
         resp = self._gemini.models.generate_content(model=model, contents=contents, config=cfg)
         return (getattr(resp, "text", None) or "").strip()
 
     def _gemini_stream(self, messages: list[dict], model: str, temperature: float, max_tokens: int) -> Iterator[str]:
-        from google.genai import types
-
         system_text, contents = _split_system_and_contents(messages)
-        cfg = types.GenerateContentConfig(
-            system_instruction=system_text,
-            temperature=temperature,
-            max_output_tokens=max_tokens,
-        )
+        cfg = self._gemini_config(system_text, temperature, max_tokens)
         for chunk in self._gemini.models.generate_content_stream(model=model, contents=contents, config=cfg):
             piece = getattr(chunk, "text", None)
             if piece:

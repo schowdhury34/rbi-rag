@@ -76,8 +76,8 @@ QDRANT_API_KEY = get_secret("QDRANT_API_KEY")
 
 # LLM providers (Gemini primary via Google AI Studio, Groq automatic fallback)
 GEMINI_API_KEY = get_secret("GEMINI_API_KEY")
-GEMINI_MODEL = get_secret("GEMINI_MODEL", "gemini-4-hydrogen")
-GEMINI_FALLBACK_MODEL = get_secret("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash")
+GEMINI_MODEL = get_secret("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_FALLBACK_MODEL = get_secret("GEMINI_FALLBACK_MODEL", "gemini-4-hydrogen")
 GEMINI_FAST_MODEL = get_secret("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite")
 
 GROQ_API_KEY = get_secret("GROQ_API_KEY")
