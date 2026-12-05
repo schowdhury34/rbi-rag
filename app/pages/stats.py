@@ -73,13 +73,54 @@ search_term = f1.text_input("Filter by title or circular number", placeholder="e
 dept_filter = f2.selectbox("Department", ["All"] + sorted(df["department"].dropna().unique().tolist()))
 type_filter = f3.selectbox("Document Type", ["All"] + sorted(df["doc_type"].dropna().unique().tolist()))
 
+_SEARCH_ALIASES = {
+    "kyc": ["know your customer"],
+    "psl": ["priority sector"],
+    "lrs": ["liberalised remittance"],
+    "ppi": ["prepaid payment", "pre-paid payment"],
+    "ppis": ["prepaid payment", "pre-paid payment"],
+    "crr": ["cash reserve ratio"],
+    "slr": ["statutory liquidity ratio"],
+    "alm": ["asset liability"],
+    "lcr": ["liquidity coverage", "asset liability"],
+    "nsfr": ["net stable funding", "asset liability"],
+    "nbfc": ["non-banking financial"],
+    "nbfcs": ["non-banking financial"],
+    "ecb": ["external commercial borrowing"],
+    "basel": ["capital adequacy"],
+    "mclr": ["interest rate on advances"],
+    "laf": ["liquidity adjustment", "repo"],
+    "repo": ["repurchase transactions", "liquidity adjustment", "policy repo"],
+    "ucb": ["urban co-operative"],
+    "rrb": ["regional rural bank"],
+    "sfb": ["small finance bank"],
+    "hfc": ["housing finance"],
+}
+
+
+def _expand_search_terms(query: str) -> list[str]:
+    q = query.strip().lower()
+    terms = [q]
+    if q in _SEARCH_ALIASES:
+        terms.extend(_SEARCH_ALIASES[q])
+    else:
+        for token in q.split():
+            if token in _SEARCH_ALIASES:
+                terms.extend(_SEARCH_ALIASES[token])
+    return list(dict.fromkeys(terms))
+
+
 filtered = df.copy()
 if search_term.strip():
-    q = search_term.strip().lower()
-    mask = (
-        filtered["subject"].str.lower().str.contains(q, na=False)
-        | filtered["circular_no"].str.lower().str.contains(q, na=False)
-    )
+    terms = _expand_search_terms(search_term)
+    subj_lower = filtered["subject"].str.lower()
+    circ_lower = filtered["circular_no"].str.lower()
+    dept_lower = filtered["department"].str.lower()
+    mask = pd.Series(False, index=filtered.index)
+    for t in terms:
+        mask = mask | subj_lower.str.contains(t, na=False, regex=False)
+        mask = mask | circ_lower.str.contains(t, na=False, regex=False)
+        mask = mask | dept_lower.str.contains(t, na=False, regex=False)
     filtered = filtered[mask]
 if dept_filter != "All":
     filtered = filtered[filtered["department"] == dept_filter]
@@ -90,15 +131,15 @@ filtered["rbi_link"] = filtered["detail_url"].where(filtered["detail_url"].str.l
 
 st.caption(f"Showing {len(filtered)} of {len(df)} indexed policies")
 st.dataframe(
-    filtered[["circular_no", "date", "doc_type", "department", "subject", "rbi_link"]],
+    filtered[["subject", "rbi_link", "circular_no", "date", "doc_type", "department"]],
     use_container_width=True,
     hide_index=True,
     column_config={
+        "subject": st.column_config.TextColumn("Subject", width="large"),
+        "rbi_link": st.column_config.LinkColumn("RBI Link", display_text="Open"),
         "circular_no": "Circular / ID",
         "date": "Date",
         "doc_type": "Type",
         "department": "Department",
-        "subject": "Subject",
-        "rbi_link": st.column_config.LinkColumn("RBI Link", display_text="Open"),
     },
 )

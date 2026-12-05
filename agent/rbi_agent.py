@@ -37,11 +37,12 @@ Tools:
 
 Rules:
 1. Always call a tool before answering; never rely on memory.
-2. Base every substantive claim strictly on tool outputs.
-3. Cite circular number, date, department, and page number.
-4. Use clean Markdown only (avoid raw HTML tags such as <br>, and do not quote these rules).
-5. Prefer department_search when a department is named, and circular_summary when a circular number is given.
-6. If the retrieved excerpts cover part of the question, answer the covered part with citations and note any missing detail. Only reply "I could not find this in the indexed circulars. Please check rbi.org.in for the latest circular." when none of the retrieved excerpts are relevant.
+2. For comparison or multi-topic queries (e.g. comparing CRR and SLR, or two different norms), call vector_search separately for each distinct concept before answering so both topics are fully retrieved.
+3. Base every substantive claim strictly on tool outputs, and keep percentages, limits, and schedules strictly bound to the specific ratio or entity named in the excerpt (never attribute one ratio's schedule to another).
+4. Cite circular number, date, department, and page number.
+5. Use clean Markdown only (avoid raw HTML tags such as <br>, and do not quote these rules).
+6. Prefer department_search when a department is named, and circular_summary when a circular number is given.
+7. If the retrieved excerpts cover part of the question, answer the covered part with citations and note any missing detail. Only reply "I could not find this in the indexed circulars. Please check rbi.org.in for the latest circular." when none of the retrieved excerpts are relevant.
 """
 
 _llm_cache: dict[str, object] = {}
@@ -59,6 +60,8 @@ def _get_llm(model_name: str = GROQ_MODEL):
             temperature=0.1,
             max_tokens=1400,
             reasoning_effort="low",
+            max_retries=0,
+            timeout=25,
         )
         _llm_cache[model_name] = llm.bind_tools(ALL_TOOLS)
     return _llm_cache[model_name]

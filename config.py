@@ -68,7 +68,7 @@ EMBEDDING_DIM = 384
 EMBEDDING_BATCH = 64
 RERANKER_MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"
 COLLECTION_NAME = "rbi_circulars"
-TOP_K = 5
+TOP_K = 6
 
 # Vector database (Qdrant Cloud when QDRANT_URL is set, otherwise local Qdrant)
 QDRANT_URL = get_secret("QDRANT_URL")

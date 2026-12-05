@@ -56,7 +56,7 @@ def _format_results(results: list[dict], label: str = "") -> str:
             f"Department: {m.get('department', 'N/A')} | "
             f"Subject: {m.get('subject', 'N/A')} | "
             f"Page: {m.get('page', 'N/A')}\n"
-            f"{r['text'][:900]}"
+            f"{r['text'][:650]}"
         )
     return "\n\n---\n\n".join(out)
 

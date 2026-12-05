@@ -15,7 +15,7 @@ st.set_page_config(
 sys.path.append(str(Path(__file__).parent.parent))
 from app.export import chat_to_json, chat_to_text
 from app.styles import inject_styles
-from config import GROQ_MODEL, PDF_DIR
+from config import GROQ_MODEL, PDF_DIR, TOP_K
 from utils.filters import combined as build_filters
 
 log = logging.getLogger(__name__)
@@ -166,7 +166,7 @@ with st.sidebar:
     dept_choice = st.selectbox("Department", ["All"] + departments, index=0, disabled=not is_rag)
     type_choice = st.selectbox("Document Type", ["All"] + doc_types, index=0, disabled=not is_rag)
     year_choice = st.selectbox("Year", ["All"] + years, index=0, disabled=not is_rag)
-    top_k = st.slider("Passages to retrieve", 3, 10, 5)
+    top_k = st.slider("Passages to retrieve", 3, 10, TOP_K)
     show_sources = st.toggle("Show sources and excerpts", value=True)
 
     sidebar_actions = st.empty()
