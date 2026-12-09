@@ -2,6 +2,7 @@
 
 import logging
 import sys
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -17,7 +18,9 @@ from app.export import chat_to_json, chat_to_text
 from app.styles import inject_styles
 from config import GROQ_MODEL, PDF_DIR, TOP_K
 from utils.filters import combined as build_filters
+from utils.logger import setup_logging
 
+setup_logging(level="INFO")
 log = logging.getLogger(__name__)
 
 try:
@@ -205,6 +208,14 @@ for msg in st.session_state.messages:
 def process_query(query: str) -> None:
     # Prior conversation history excludes the current user message
     prior_history = st.session_state.messages[:-1]
+    started = time.perf_counter()
+    mode_tag = "agent" if mode == "Agent (LangGraph)" else "rag"
+    status = "ok"
+    active_filters = (
+        f"dept={dept_choice},year={year_choice},type={type_choice}"
+        if mode_tag == "rag"
+        else "none"
+    )
 
     with st.chat_message("assistant"):
         sources: list[dict] = []
@@ -214,6 +225,7 @@ def process_query(query: str) -> None:
             with st.spinner("Running agent tools over RBI circulars..."):
                 try:
                     if not AGENT_AVAILABLE:
+                        status = "unavailable"
                         answer_text = "Agent mode is unavailable. Switch to RAG mode."
                     else:
                         result = run_agent(
@@ -226,6 +238,7 @@ def process_query(query: str) -> None:
                         answer_text = result["answer"]
                         sources = result.get("sources", [])
                 except Exception:
+                    status = "error"
                     log.exception("Agent query failed")
                     answer_text = "The agent could not complete this request right now. Please try again or switch to RAG mode."
             st.markdown(answer_text)
@@ -248,12 +261,25 @@ def process_query(query: str) -> None:
                 if not isinstance(answer_text, str):
                     answer_text = str(answer_text or "")
             except Exception:
+                status = "error"
                 log.exception("RAG query failed")
                 answer_text = "Unable to generate a response right now. Please try again in a moment."
                 st.markdown(answer_text)
 
         if show_sources and sources:
             _render_sources(sources, answer_text)
+
+    log.info(
+        "Streamlit query | mode=%s | status=%s | top_k=%d | sources=%d | chars=%d | elapsed=%.2fs | filters=%s | query=%r",
+        mode_tag,
+        status,
+        top_k,
+        len(sources),
+        len(answer_text),
+        time.perf_counter() - started,
+        active_filters,
+        " ".join(query.split())[:120],
+    )
 
     st.session_state.messages.append({
         "role": "assistant",
