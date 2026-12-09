@@ -123,7 +123,23 @@ def _is_toc_or_index(text: str) -> bool:
     if re.match(r"^\s*(table of contents|contents|index)\b", head):
         return True
     chapter_lines = len(re.findall(r"(?im)^\s*(chapter|section|annex|part)\b.*\s+\d{1,3}\s*$", text))
-    return chapter_lines >= 4
+    if chapter_lines >= 4:
+        return True
+    # Downrank Markdown appendix tables listing superseded/historical circulars
+    if re.search(r"\|\s*sr\.?\s*no\.?\s*\|\s*circular\s*no\.?\s*\|\s*date\s*\|\s*subject\s*\|", text, re.I):
+        return True
+    circular_list_rows = len(
+        re.findall(r"(?m)^\|\s*\d+\.?\s*\|[^|\n]*(?:19|20)\d{2}-\d{2,4}[^|\n]*\|[^|\n]*(?:\d{2}[./-]\d{2}[./-]\d{4}|(?:19|20)\d{2})[^|\n]*\|", text)
+    )
+    if circular_list_rows >= 4:
+        return True
+    # Downrank 2-column Markdown TOC / Annex index tables
+    toc_table_rows = len(
+        re.findall(r"(?im)^\|\s*(?:\d+[a-z]?\.?)?\s*\|\s*(?:annex|chapter|section|part)\b[^|\n]*\|$", text)
+    )
+    if toc_table_rows >= 4:
+        return True
+    return False
 
 
 def _chunk_key(meta: dict) -> tuple:

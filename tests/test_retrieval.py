@@ -33,7 +33,18 @@ def test_bm25_strips_punctuation_and_stopwords():
 
 def test_toc_detection_and_downranking():
     assert _is_toc_or_index("Table of Contents\n1. Scope ........ 4")
+    assert _is_toc_or_index(
+        "| Sr. No. | Circular No. | Date | Subject |\n| --- | --- | --- | --- |\n"
+        "| 1. | DPSS.CO.PD.No.1873/2008-09 | 27.04.2009 | Policy Guidelines for PPI |"
+    )
+    assert _is_toc_or_index(
+        "| | ANNEX - I A: High PSL Credit |\n| | ANNEX - I B: Low PSL Credit |\n"
+        "| | ANNEX - II: Eligible Activities |\n| | ANNEX - III: Food Processing |"
+    )
     assert not _is_toc_or_index("Banks must maintain 40 per cent of ANBC.")
+    assert not _is_toc_or_index(
+        "| Category | Domestic Banks | RRBs |\n| --- | --- | --- |\n| Total PSL | 40% of ANBC | 75% of ANBC |"
+    )
 
     hs = HybridSearch(embedder=_StubEmbedder(), use_reranker=False)
     results = hs.search("Priority Sector Lending targets commercial banks", top_k=2)

@@ -65,7 +65,9 @@ def _with_excerpts(results: list[dict]) -> list[dict]:
     sources = []
     for r in results:
         m = dict(r.get("metadata", {}))
-        m["excerpt"] = _excerpt(r.get("text", ""))
+        text = r.get("text", "")
+        m["excerpt"] = _excerpt(text)
+        m["text"] = text
         sources.append(m)
     return sources
 

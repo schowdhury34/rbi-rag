@@ -31,7 +31,7 @@ Agent Mode (LangGraph)
 
 ## Key Capabilities
 
-- **Broad RBI Policy Coverage**: Indexes **121 RBI policy documents** (**8,277 searchable passages**) across **12 departments** — covering Commercial Banks, NBFCs, Payment Systems, Foreign Exchange, Financial Markets, and Currency Management (KYC, Priority Sector Lending, CRR/SLR, ALM/LCR/NSFR, Stressed Assets, Basel III Capital Adequacy, Credit Facilities, Fraud Risk Management, Cybersecurity, PPIs, Payment Aggregators, LRS, ECB, Repo, and recent notifications).
+- **Broad RBI Policy Coverage**: Indexes **123 RBI policy documents** (**8,346 searchable passages**) across **12 departments** — covering Commercial Banks, NBFCs, Payment Systems, Foreign Exchange, Financial Markets, and Currency Management (KYC, Priority Sector Lending, CRR/SLR, ALM/LCR/NSFR, Stressed Assets, Basel III Capital Adequacy, Credit Facilities, Fraud Risk Management, Cybersecurity, PPIs, Payment Aggregators, LRS, ECB, Repo, and recent notifications).
 - **Dual Search Modes**: Switch between **RAG (Hybrid + Reranker)** for fast streamed compliance lookups with metadata filters and **Agent (LangGraph)** for multi-step or circular-ID tool-calling (`vector_search`, `department_search`, `circular_summary`).
 - **Table-Aware PDF Parsing**: Uses PyMuPDF `find_tables()` to preserve RBI target schedules, provisioning matrices, and ratio tables as structured Markdown tables while stripping repeated running headers and edge page numbers.
 - **Full-Corpus Hybrid Retrieval & ONNX Reranking**: Combines Qdrant dense cosine search with a full-corpus inverted BM25 index (with recency weighting for newer notifications) and local ONNX cross-encoder reranking (`fastembed`, zero PyTorch overhead) to stay well inside Streamlit Community Cloud's 1 GB RAM limit.
@@ -65,12 +65,27 @@ python scripts/run_ingestion.py --skip-crawl # re-index local PDFs only
 python run.py
 ```
 
-### Run Tests
+### Run Tests & Evaluation
 
 ```bash
 pytest -q
 python scripts/test_pipeline.py
+python eval/benchmark.py --mode rag --split dev --save --compare
+python eval/ragas_eval.py --mode rag --split all --judge gemini --save
 ```
+
+## Evaluation Results
+
+Evaluated with RAGAS (`0.4.3`) using ONNX `fastembed` (`BAAI/bge-small-en-v1.5`, zero PyTorch) and a cloud Gemini judge (`gemini-3.5-flash-lite` with automatic Groq fallback) against the production RAG pipeline (`use_rewriter=True`, `use_reranker=True`, `TOP_K=6`) on `eval/eval_dataset.csv`:
+
+| Run | Split | Faithfulness | Answer Relevancy | Context Recall | Context Precision |
+| --- | --- | --- | --- | --- | --- |
+| May 2026 baseline (local Ollama) | `dev` (7 Qs) | 0.250 | 0.776 | 0.540 | 0.926* |
+| Dec 2026 production (pre-filter) | `dev` (7 Qs) | **0.983** | **0.847** | **0.667** | 0.485 |
+| Dec 2026 production (post-filter) | `dev` (7 Qs) | **0.958** | **0.871** | **0.667** | **0.544** |
+| Dec 2026 production (full suite) | `all` (20 Qs) | **0.846** | **0.826** | 0.392 | 0.357 |
+
+*\*The May 2026 baseline used a small local `llama3.2:1b` judge that produced NaNs and inflated `context_precision` on table-of-contents and off-topic chunks. Full `all` split recall/precision reflects corpus gaps on topics without standalone circulars in the 123-document index (NEFT, RTGS, PCA) and page-boundary splits on long Master Directions (e.g., PSL targets table).*
 
 ## Independent Cloud Deployment
 

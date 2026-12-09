@@ -12,7 +12,10 @@ python run.py
 
 ## Sync RBI Policies & Ingest into Qdrant
 ```cmd
-# Download latest RBI Master Directions, Master Circulars & Notifications + upsert
+# Fast daily check for newly published or updated circulars + upsert
+python scripts\run_ingestion.py --daily
+
+# Full sync across all RBI Master Directions, Master Circulars & Notifications + upsert
 python scripts\run_ingestion.py
 
 # Re-index local PDFs only (skip browser download)
@@ -28,8 +31,20 @@ pytest -q
 python scripts\test_pipeline.py
 ```
 
-## Run Local RAGAS Evaluation (Ollama)
+## Run RAGAS Evaluation & Benchmarks (ONNX FastEmbed, Zero PyTorch)
 ```cmd
+# Evaluate production RAG pipeline on dev split with default Gemini judge (automatic Groq fallback)
 python eval\ragas_eval.py --mode rag --split dev --save
-python eval\benchmark.py --mode rag --split dev --save --compare
+
+# Run full benchmark (all 20 questions) and compare against previous saved run
+python eval\benchmark.py --mode rag --split all --save --compare
+
+# Compare dev split against previous benchmark using Groq judge
+python eval\benchmark.py --mode rag --split dev --judge groq --save --compare
+
+# Evaluate LangGraph agent mode using actual tool-retrieved passages
+python eval\ragas_eval.py --mode agent --split dev --judge gemini --save
+
+# Optional local-only evaluation using Ollama for both generation and judging
+python eval\ragas_eval.py --mode rag --split dev --ollama --judge ollama --save
 ```

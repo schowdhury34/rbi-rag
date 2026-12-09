@@ -13,7 +13,7 @@ from langgraph.graph import END, StateGraph
 
 sys.path.append(str(Path(__file__).parent.parent))
 from agent.tools import ALL_TOOLS, execute_tool_with_sources, get_embedder, set_embedder
-from config import GROQ_API_KEY, GROQ_FAST_MODEL, GROQ_MODEL
+from config import GROQ_API_KEY, GROQ_FAST_MODEL, GROQ_MODEL, TOP_K
 from utils.intent import clean_markdown, handle_conversational_intent
 
 log = logging.getLogger(__name__)
@@ -24,6 +24,7 @@ MAX_TOOL_ROUNDS = 4
 class AgentState(TypedDict):
     messages: Annotated[list, operator.add]
     sources: list
+    contexts: list
     tool_rounds: int
     top_k: int
 
@@ -81,9 +82,10 @@ def tool_node(state: AgentState) -> dict:
     last = state["messages"][-1]
     tool_messages = []
     sources = list(state.get("sources", []))
+    contexts = list(state.get("contexts", []))
     seen = {(s.get("source"), s.get("page"), s.get("chunk_id")) for s in sources}
 
-    top_k = max(3, min(int(state.get("top_k", 5)), 10))
+    top_k = max(3, min(int(state.get("top_k", TOP_K)), 10))
     for tc in getattr(last, "tool_calls", []):
         name = tc.get("name", "")
         args = tc.get("args", {}) or {}
@@ -94,11 +96,15 @@ def tool_node(state: AgentState) -> dict:
             key = (s.get("source"), s.get("page"), s.get("chunk_id"))
             if key not in seen:
                 seen.add(key)
+                full_text = str(s.pop("text", "") or "").strip()
                 sources.append(s)
+                if full_text:
+                    contexts.append(full_text)
 
     return {
         "messages": tool_messages,
         "sources": sources,
+        "contexts": contexts,
         "tool_rounds": state.get("tool_rounds", 0) + 1,
     }
 
@@ -139,14 +145,14 @@ def run_agent(
     embedder=None,
     reranker=None,
     history: list[dict] | None = None,
-    top_k: int = 5,
+    top_k: int = TOP_K,
 ) -> dict:
     if embedder is not None:
         set_embedder(embedder, reranker=reranker)
 
     intent_resp = handle_conversational_intent(query, embedder=get_embedder())
     if intent_resp is not None:
-        return {"answer": intent_resp["answer"], "sources": []}
+        return {"answer": intent_resp["answer"], "sources": [], "contexts": []}
 
     lc_messages = []
     if history:
@@ -164,10 +170,15 @@ def run_agent(
     result = get_agent().invoke({
         "messages": lc_messages,
         "sources": [],
+        "contexts": [],
         "tool_rounds": 0,
         "top_k": top_k,
     })
     final_msg = result["messages"][-1]
     answer = clean_markdown((final_msg.content if hasattr(final_msg, "content") else str(final_msg)) or "")
     answer = answer or "I could not generate an answer from the indexed circulars."
-    return {"answer": answer, "sources": result.get("sources", [])}
+    return {
+        "answer": answer,
+        "sources": result.get("sources", []),
+        "contexts": result.get("contexts", []),
+    }

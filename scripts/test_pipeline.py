@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).parent.parent))
+from config import TOP_K
 from ingest.embedder import Embedder
 from retrieval.rag_chain import RAGChain
 from utils.logger import setup_logging
@@ -33,7 +34,7 @@ def main() -> None:
     passed = failed = 0
     for q in TEST_QUERIES:
         try:
-            res = rag.answer(q, top_k=5, return_sources=True)
+            res = rag.answer(q, top_k=TOP_K, return_sources=True)
             ans = res["answer"]
             srcs = res["sources"]
             ok = (
