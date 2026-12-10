@@ -75,22 +75,33 @@ python eval/ragas_eval.py --mode rag --split all --judge gemini --save
 python eval/ragas_eval.py --mode agent --split dev --judge gemini --save
 ```
 
-## Evaluation Results
+## Evaluation Results (Before vs. Now)
 
-Evaluated with RAGAS (`0.4.3`) using ONNX `fastembed` (`BAAI/bge-small-en-v1.5`, zero PyTorch) and a cloud Gemini judge (`--judge gemini|groq|ollama`, defaulting to `gemini-3.5-flash-lite` with automatic Groq fallback) against the production RAG pipeline (`use_rewriter=True`, `use_reranker=True`, `TOP_K=6`) on `eval/eval_dataset.csv`:
+Evaluated with RAGAS (`0.4.3`) on `eval/eval_dataset.csv` using ONNX `fastembed` (`BAAI/bge-small-en-v1.5`, zero PyTorch) and a cloud Gemini judge (`--judge gemini|groq|ollama`, defaulting to `gemini-3.5-flash-lite` with automatic Groq fallback).
 
-| Run | Split | Faithfulness | Answer Relevancy | Context Recall | Context Precision |
-| --- | --- | --- | --- | --- | --- |
-| May 2026 baseline (local Ollama) | `dev` (7 Qs) | 0.250 | 0.776 | 0.540 | 0.926* |
-| Dec 2026 production (pre-filter) | `dev` (7 Qs) | **0.983** | **0.847** | **0.667** | 0.485 |
-| Dec 2026 production (post-filter) | `dev` (7 Qs) | **0.958** | **0.871** | **0.667** | **0.544** |
-| Dec 2026 production (full suite) | `all` (20 Qs) | **0.846** | **0.826** | 0.392 | 0.357 |
+### Dev Split Comparison (`dev` — 7 Questions)
 
-*\*The May 2026 baseline used a small local `llama3.2:1b` judge that produced NaNs and inflated `context_precision` on table-of-contents and off-topic chunks.*
+| Metric | Before (May 2026, local Ollama) | Now (Dec 2026, prod pre-filter) | Now (Dec 2026, prod post-filter) | Change (Before -> Now) |
+| --- | ---: | ---: | ---: | ---: |
+| **Faithfulness** | 0.250 | **0.983** | **0.958** | **+0.708** (up to **+0.733**) |
+| **Answer Relevancy** | 0.776 | 0.847 | **0.871** | **+0.095** |
+| **Context Recall** | 0.540 | **0.667** | **0.667** | **+0.127** |
+| **Context Precision** | 0.926* | 0.485 | **0.544** | -0.382* (+0.059 post-filter) |
 
-**Key Takeaways & Known Gaps**
-- **Strong grounded accuracy**: MCLR, CRR, LCR, LRS, SLR, and NSFR achieve `0.91–1.00` faithfulness and high recall/precision with exact circular and page citations; downranking Markdown TOC and superseded-circular appendix tables raised `dev` context precision (`0.485 -> 0.544`) and answer relevancy (`0.847 -> 0.871`).
-- **Known corpus & chunking gaps on the full 20-question suite**: Standalone NEFT and RTGS directions are not yet in the 123-document index; `MD_12194.pdf` (cataloged as PCA) currently links to an IRAC PDF on `rbi.org.in` (causing an honest refusal); and long Master Directions with page-boundary tables (such as the PSL target table spanning pages 8–9) can split introductory headings from numeric tables.
+### Full Suite (`all` — 20 Questions, Dec 2026 Production)
+
+| Split | Faithfulness | Answer Relevancy | Context Recall | Context Precision | Saved Artifact |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `dev` (Q1–Q7, pre-filter) | **0.983** | **0.847** | **0.667** | 0.485 | `benchmarks/eval_rag_dev_2026-12-09.csv` |
+| `dev` (Q1–Q7, post-filter) | **0.958** | **0.871** | **0.667** | **0.544** | `benchmarks/eval_rag_all_2026-12-09.csv` |
+| `all` (Q1–Q20, full suite) | **0.846** | **0.826** | 0.392 | 0.357 | `benchmarks/eval_rag_all_2026-12-09.csv` |
+
+*\*Why Context Precision looked artificially high before: the May 2026 run used a small local `llama3.2:1b` judge that returned `NaN`s on multiple rows and scored `0.80–1.00` context precision even when the old retriever returned table-of-contents or off-topic chunks (and refused to answer PPI, LCR, LRS, and PSL).*
+
+### What Changed (Before vs. Now)
+- **Before (May 2026)**: Evaluated local Ollama (`mistral`, `use_rewriter=False`, `TOP_K=5`) with PyTorch `HuggingFaceEmbeddings` (`all-MiniLM-L6-v2`) and a local `llama3.2:1b` judge; `mode="agent"` scored a separate plain vector query instead of actual agent-retrieved passages; Markdown TOC and superseded-circular appendix tables crowded out operative clauses.
+- **Now (Dec 2026)**: Evaluates the live production RAG stack (`use_rewriter=True`, `use_reranker=True`, `TOP_K=6`, Gemini primary with automatic Groq fallback) with zero-PyTorch ONNX `fastembed` embeddings and a cloud Gemini/Groq judge; `mode="agent"` scores the exact passages retrieved by LangGraph tools; TOC and superseded-circular appendix tables are downranked, raising `dev` context precision (`0.485 -> 0.544`) and answer relevancy (`0.847 -> 0.871`).
+- **Strong topics & remaining gaps**: MCLR, CRR, LCR, LRS, SLR, and NSFR achieve `0.91–1.00` faithfulness with exact circular and page citations. Lower recall/precision on the `test` slice (Q8–Q20) reflects known corpus and chunking gaps: standalone NEFT and RTGS circulars are not yet in the 123-document index, `MD_12194.pdf` (cataloged as PCA) currently links to an IRAC PDF on `rbi.org.in` (producing an honest refusal), and page-boundary tables (such as the PSL target table across pages 8–9) can split introductory headings from numeric schedules.
 
 ## Independent Cloud Deployment
 
