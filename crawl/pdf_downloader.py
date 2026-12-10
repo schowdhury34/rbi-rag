@@ -74,7 +74,6 @@ CURATED_MASTER_DIRECTIONS: dict[int, tuple[str, str, str]] = {
     13399: ("Commercial Banks - Capital Charge for Credit Risk (Standardised Approach) Directions, 2026", "Department of Regulation", "2026"),
     13522: ("Commercial Banks - Kisan Credit Card (KCC) Scheme Directions, 2026", "Financial Inclusion and Development Department", "2026"),
     11060: ("Master Direction - Lending to Micro, Small & Medium Enterprises (MSME) Sector", "Financial Inclusion and Development Department", "2026"),
-    12194: ("Prompt Corrective Action (PCA) Framework for Scheduled Commercial Banks", "Department of Supervision", "2025"),
 
     # NBFCs & Financial Intermediaries
     12965: ("NBFCs - Registration, Exemptions and Scale Based Regulation Framework Directions, 2025", "Department of Regulation", "2026"),
@@ -111,6 +110,40 @@ CURATED_MASTER_DIRECTIONS: dict[int, tuple[str, str, str]] = {
     12108: ("Master Direction - Certificate of Deposit Directions", "Financial Markets Regulation Department", "2025"),
     13361: ("Master Direction - Counterfeit Notes Detection, Reporting and Monitoring", "Department of Currency Management", "2026"),
     13362: ("Master Direction - Facility for Exchange of Notes and Coins", "Department of Currency Management", "2026"),
+}
+
+# Standing RBI policy PDFs hosted outside the Master Direction ID index (e.g. PCA, NEFT, RTGS)
+CURATED_DIRECT_POLICIES: dict[str, dict] = {
+    "pca_12186.pdf": {
+        "circular_no": "RBI/2021-22/118 DOS.CO.PPG.SEC.No.4/11.01.005/2021-22",
+        "date": "November 02, 2021",
+        "department": "Department of Supervision",
+        "subject": "Prompt Corrective Action (PCA) Framework for Scheduled Commercial Banks",
+        "doc_type": "Notification",
+        "detail_url": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12186&Mode=0",
+        "pdf_url": "https://rbidocs.rbi.org.in/rdocs/notification/PDFs/118PCAFSCBS880BBE6644424AE9878105762689BA34.PDF",
+        "filename": "PCA_12186.pdf",
+    },
+    "neft_procedural_guidelines.pdf": {
+        "circular_no": "DPSS/NEFT/V1.2",
+        "date": "October 2026",
+        "department": "Department of Payment and Settlement Systems",
+        "subject": "National Electronic Funds Transfer (NEFT) System Procedural Guidelines (Version 1.2)",
+        "doc_type": "Guidelines",
+        "detail_url": "https://www.rbi.org.in/Scripts/NEFTProceduralGuidelines.aspx",
+        "pdf_url": "https://rbidocs.rbi.org.in/rdocs/CONTENT/PDFs/NEFTPROCEDURAL27102026628C3B5E957A4B7A931C27AF7E84C5D4.PDF",
+        "filename": "NEFT_Procedural_Guidelines.pdf",
+    },
+    "rtgs_system_regulations.pdf": {
+        "circular_no": "DPSS/RTGS/V1.1",
+        "date": "May 2026",
+        "department": "Department of Payment and Settlement Systems",
+        "subject": "Real Time Gross Settlement (RTGS) System Regulations (Version 1.1)",
+        "doc_type": "Guidelines",
+        "detail_url": "https://www.rbi.org.in/Scripts/Bs_viewRTGS.aspx",
+        "pdf_url": "https://rbidocs.rbi.org.in/rdocs/RTGS/PDFs/RTGSSYSTEMREGULATIONS14052026B6CEA158AAF049FABE24120A2E568191.PDF",
+        "filename": "RTGS_System_Regulations.pdf",
+    },
 }
 
 LEGACY_NOTIFICATIONS: dict[str, dict] = {
@@ -576,6 +609,28 @@ def download_master_circulars(
     return ok, fail
 
 
+def download_direct_policies(
+    context,
+    catalog: dict[str, dict],
+) -> tuple[int, int, list[Path]]:
+    """Ensure curated standing RBI policy PDFs (PCA, NEFT, RTGS) are downloaded and cataloged."""
+    ok = fail = 0
+    downloaded: list[Path] = []
+    for key, meta in CURATED_DIRECT_POLICIES.items():
+        fname = meta["filename"]
+        dest = PDF_DIR / fname
+        already_cataloged = key in catalog
+        if _download_pdf_via_playwright(context, meta["pdf_url"], dest):
+            ok += 1
+            catalog[key] = dict(meta)
+            if not already_cataloged:
+                downloaded.append(dest)
+        else:
+            fail += 1
+        time.sleep(0.4)
+    return ok, fail, downloaded
+
+
 def sync_daily_updates(notification_limit: int = 20) -> tuple[dict[str, dict], list[Path]]:
     """Fast daily sync: download only newly published notifications and updated Master Directions."""
     PDF_DIR.mkdir(parents=True, exist_ok=True)
@@ -715,7 +770,13 @@ def sync_daily_updates(notification_limit: int = 20) -> tuple[dict[str, dict], l
         except Exception as exc:
             log.warning("Daily archive check failed: %s", exc)
 
-        # 3. Re-download any curated Master Direction whose title updated on rbi.org.in
+        # 3. Ensure curated direct policy PDFs (PCA, NEFT, RTGS) are present in catalog
+        missing_direct = [k for k in CURATED_DIRECT_POLICIES if k not in known_files]
+        if missing_direct:
+            _, _, direct_paths = download_direct_policies(context, catalog)
+            new_paths.extend(direct_paths)
+
+        # 4. Re-download any curated Master Direction whose title updated on rbi.org.in
         if updated_md_ids:
             log.info("Detected %d updated Master Directions: %s", len(updated_md_ids), updated_md_ids)
             for did in updated_md_ids:
@@ -769,6 +830,11 @@ def sync_rbi_policies(
             total_ok += ok
             total_fail += fail
             log.info("Master Directions: %d ready, %d failed", ok, fail)
+
+            ok_d, fail_d, _ = download_direct_policies(context, catalog)
+            total_ok += ok_d
+            total_fail += fail_d
+            log.info("Direct Standing Policies: %d ready, %d failed", ok_d, fail_d)
 
         if include_circulars:
             ok, fail = download_master_circulars(context, catalog, limit=circular_limit)

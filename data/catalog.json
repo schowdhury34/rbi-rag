@@ -359,16 +359,6 @@
     "pdf_url": "https://rbidocs.rbi.org.in/rdocs/notification/PDFs/82MDPPIS2708202181CF0A6FCD1B47B88CAE8E92A228B160.PDF",
     "filename": "MD_12156.pdf"
   },
-  "md_12194.pdf": {
-    "circular_no": "MD/12194",
-    "date": "2025",
-    "department": "Department of Supervision",
-    "subject": "Prompt Corrective Action (PCA) Framework for Scheduled Commercial Banks",
-    "doc_type": "Master Direction",
-    "detail_url": "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12194",
-    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/notification/PDFs/125IRAC5D423E89A957430AAEEE46913F90155E.PDF",
-    "filename": "MD_12194.pdf"
-  },
   "md_12381.pdf": {
     "circular_no": "MD/12381",
     "date": "2025",
@@ -939,6 +929,16 @@
     "pdf_url": "https://rbidocs.rbi.org.in/rdocs/notification/PDFs/481MD0412202608B5237576CB42A1B20F7B2EAD66F3F0.PDF",
     "filename": "MD_13779.pdf"
   },
+  "neft_procedural_guidelines.pdf": {
+    "circular_no": "DPSS/NEFT/V1.2",
+    "date": "October 2026",
+    "department": "Department of Payment and Settlement Systems",
+    "subject": "National Electronic Funds Transfer (NEFT) System Procedural Guidelines (Version 1.2)",
+    "doc_type": "Guidelines",
+    "detail_url": "https://www.rbi.org.in/Scripts/NEFTProceduralGuidelines.aspx",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/CONTENT/PDFs/NEFTPROCEDURAL27102026628C3B5E957A4B7A931C27AF7E84C5D4.PDF",
+    "filename": "NEFT_Procedural_Guidelines.pdf"
+  },
   "not308c7580d31685c4b3689358b1095da928f.pdf": {
     "circular_no": "RBI/2026-27/308",
     "date": "November 26, 2026",
@@ -1219,6 +1219,16 @@
     "pdf_url": "https://rbidocs.rbi.org.in/rdocs/notification/PDFs/NT806C53367D4197425990FC6F87595E7C92.pdf",
     "filename": "NT806C53367D4197425990FC6F87595E7C92.pdf"
   },
+  "pca_12186.pdf": {
+    "circular_no": "RBI/2021-22/118 DOS.CO.PPG.SEC.No.4/11.01.005/2021-22",
+    "date": "November 02, 2021",
+    "department": "Department of Supervision",
+    "subject": "Prompt Corrective Action (PCA) Framework for Scheduled Commercial Banks",
+    "doc_type": "Notification",
+    "detail_url": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12186&Mode=0",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/notification/PDFs/118PCAFSCBS880BBE6644424AE9878105762689BA34.PDF",
+    "filename": "PCA_12186.pdf"
+  },
   "rbi_2026-2027_78_06_5_2026.pdf": {
     "circular_no": "RBI/2026-2027/78 A.P. (DIR Series) Circular No.  09",
     "date": "06.5.2026",
@@ -1268,6 +1278,16 @@
     "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13449",
     "pdf_url": "",
     "filename": "RBI_2026-2027_82_13_5_2026.pdf"
+  },
+  "rtgs_system_regulations.pdf": {
+    "circular_no": "DPSS/RTGS/V1.1",
+    "date": "May 2026",
+    "department": "Department of Payment and Settlement Systems",
+    "subject": "Real Time Gross Settlement (RTGS) System Regulations (Version 1.1)",
+    "doc_type": "Guidelines",
+    "detail_url": "https://www.rbi.org.in/Scripts/Bs_viewRTGS.aspx",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/RTGS/PDFs/RTGSSYSTEMREGULATIONS14052026B6CEA158AAF049FABE24120A2E568191.PDF",
+    "filename": "RTGS_System_Regulations.pdf"
   },
   "utkarsh202910042026.pdf": {
     "circular_no": "MC/Utkarsh202910042026.pdf",

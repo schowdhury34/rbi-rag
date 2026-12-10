@@ -205,6 +205,103 @@ def _strip_repeated_headers_footers(raw_pages: list[dict]) -> list[dict]:
     return out
 
 
+_FOOTNOTE_START_RE = re.compile(
+    r"^(?:\d{1,2}\s+(?:\(|Substituted|Inserted|Omitted|Amended|Vide|Note|Contingent|With effect|As amended|See\b)|\*+\s*)",
+    re.IGNORECASE,
+)
+
+
+def _is_markdown_table_block(block: str) -> bool:
+    lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+    return bool(lines) and all(ln.startswith("|") for ln in lines[:2])
+
+
+def _extract_table_caption(block: str) -> str:
+    """Extract a single-cell caption row from a Markdown table if present."""
+    for ln in block.splitlines():
+        s = ln.strip()
+        if not s.startswith("|") or re.fullmatch(r"[\|\-\s]+", s):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|") if c.strip()]
+        if len(cells) == 1 and 10 <= len(cells[0]) <= 140:
+            return cells[0]
+        break
+    return ""
+
+
+def _extract_trailing_context(prev_text: str, max_chars: int = 420) -> str:
+    """Extract the section heading or lead-in clause from the end of a preceding page."""
+    raw_blocks = [b.strip() for b in re.split(r"\n\s*\n", prev_text) if b.strip()]
+    if not raw_blocks:
+        return ""
+
+    # Drop trailing footnote blocks from the bottom of the preceding page
+    blocks = list(raw_blocks)
+    while len(blocks) > 1 and _FOOTNOTE_START_RE.match(blocks[-1]):
+        blocks.pop()
+
+    # If a trailing footnote paragraph sits directly below a Markdown table, drop it too
+    if (
+        len(blocks) >= 2
+        and _is_markdown_table_block(blocks[-2])
+        and (blocks[-1][0].islower() or bool(re.search(r"\b2\s+[A-Z]", blocks[-1])))
+    ):
+        blocks.pop()
+
+    # Check if the preceding page ended with a Markdown table (multi-page table continuation)
+    table_caption = ""
+    while blocks and _is_markdown_table_block(blocks[-1]):
+        if not table_caption:
+            table_caption = _extract_table_caption(blocks[-1])
+        blocks.pop()
+    while len(blocks) > 1 and _FOOTNOTE_START_RE.match(blocks[-1]):
+        blocks.pop()
+
+    if not blocks:
+        return table_caption[:max_chars]
+
+    # Prefer the nearest lead-in paragraph ending with a colon in the last few blocks
+    lead_idx = len(blocks) - 1
+    for idx in range(len(blocks) - 1, max(-1, len(blocks) - 5), -1):
+        if blocks[idx].rstrip().endswith(":"):
+            lead_idx = idx
+            break
+
+    parts: list[str] = []
+    # Include an immediately preceding short section heading if present
+    if lead_idx > 0:
+        prev_blk = " ".join(blocks[lead_idx - 1].split())
+        if len(prev_blk) <= 130 and not prev_blk.endswith(".") and not _is_markdown_table_block(blocks[lead_idx - 1]):
+            parts.append(prev_blk)
+
+    lead_blk = " ".join(blocks[lead_idx].split())
+    parts.append(lead_blk)
+    if table_caption and table_caption.lower() not in lead_blk.lower():
+        parts.append(table_caption)
+
+    context = "\n".join(parts).strip()
+    if len(context) > max_chars:
+        context = context[-max_chars:].lstrip()
+    return context
+
+
+def _bridge_cross_page_tables(pages: list[dict]) -> list[dict]:
+    """Carry section headings / lead-ins forward when a page begins with a Markdown table."""
+    if len(pages) < 2:
+        return pages
+
+    bridged = [dict(pages[0])]
+    for idx in range(1, len(pages)):
+        curr = dict(pages[idx])
+        first_line = next((ln.strip() for ln in curr["text"].splitlines() if ln.strip()), "")
+        if first_line.startswith("|"):
+            lead = _extract_trailing_context(pages[idx - 1]["text"])
+            if lead and lead[:60].lower() not in curr["text"][:300].lower():
+                curr["text"] = f"{lead}\n\n{curr['text']}"
+        bridged.append(curr)
+    return bridged
+
+
 class PDFParser:
     def __init__(self, extract_tables: bool = True):
         self.extract_tables = extract_tables
@@ -288,7 +385,7 @@ class PDFParser:
             text = clean_text(p["text"])
             if len(text) >= 50:
                 pages.append({"page_num": p["page_num"], "text": text})
-        return pages
+        return _bridge_cross_page_tables(pages)
 
     def _get_meta(self, filename: str) -> dict:
         key = filename.lower()

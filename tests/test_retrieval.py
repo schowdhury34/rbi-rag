@@ -30,6 +30,10 @@ def test_bm25_strips_punctuation_and_stopwords():
     scores = bm.score("What is MCLR?")
     assert scores[0] > scores[1]
 
+    bm_plural = BM25(["Priority sector lending targets for commercial banks.", "Unrelated circular."])
+    p_scores = bm_plural.score("What is the priority sector lending target for a bank?")
+    assert p_scores[0] > p_scores[1]
+
 
 def test_toc_detection_and_downranking():
     assert _is_toc_or_index("Table of Contents\n1. Scope ........ 4")

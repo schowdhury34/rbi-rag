@@ -27,9 +27,17 @@ STOPWORDS = {
 }
 
 
+def _stem_token(t: str) -> str:
+    if len(t) > 4 and t.endswith("ies"):
+        return t[:-3] + "y"
+    if len(t) > 4 and t.endswith("s") and not t.endswith(("ss", "us", "is")):
+        return t[:-1]
+    return t
+
+
 def _tokenize(text: str) -> list[str]:
     tokens = re.findall(r"[a-z0-9]+", text.lower())
-    filtered = [t for t in tokens if t not in STOPWORDS and len(t) > 1]
+    filtered = [_stem_token(t) for t in tokens if t not in STOPWORDS and len(t) > 1]
     return filtered or tokens
 
 

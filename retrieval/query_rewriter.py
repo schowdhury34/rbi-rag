@@ -19,15 +19,31 @@ _FOLLOWUP_CUES = re.compile(
     re.IGNORECASE,
 )
 
-STANDALONE_PROMPT = """Rewrite the user's question into one concise, self-contained search query for Reserve Bank of India regulatory circulars.
+STANDALONE_PROMPT = """Rewrite the user's question into one concise, self-contained search query for RBI banking circulars.
 Rules:
 - If recent conversation history is provided below, resolve follow-up references using that context.
-- Expand common RBI abbreviations (KYC, MCLR, LRS, PSL, CRR, SLR, LAF, NPA, NBFC, UCB, HFC, SFB, RRB, PPI, PCA, LCR, NSFR, IRAC, ECB).
+- Keep ALL original acronyms intact alongside their expansions (e.g. "RTGS (Real Time Gross Settlement)", "NEFT (National Electronic Funds Transfer)", "PCA (Prompt Corrective Action)", "PSL (Priority Sector Lending)", "KYC", "MCLR", "LRS", "CRR", "SLR", "PPI", "LCR", "NSFR"). Never drop an acronym from the user's question.
+- Do NOT add generic filler words like "Reserve Bank of India", "regulatory", or "circulars".
 - Keep exact key terms like "policy repo rate", "Cash Reserve Ratio", "Statutory Liquidity Ratio" intact.
-- Return ONLY the rewritten query as a single sentence. Do not answer it.
+- Return ONLY the rewritten query as a single short phrase or sentence. Do not answer it.
 
 {history_block}User question: {query}
 Search query:"""
+
+_ACRONYM_RE = re.compile(r"\b[A-Z]{2,6}\b")
+_IGNORE_ACRONYMS = {"RBI", "USD", "INR", "AND", "THE", "FOR", "ARE", "NOT"}
+
+
+def _preserve_acronyms(original: str, rewritten: str) -> str:
+    """Ensure uppercase acronyms from the user query are never dropped by the rewriter."""
+    orig_acronyms = [
+        a for a in _ACRONYM_RE.findall(original) if a not in _IGNORE_ACRONYMS
+    ]
+    rewritten_upper = rewritten.upper()
+    missing = [a for a in dict.fromkeys(orig_acronyms) if not re.search(rf"\b{re.escape(a)}\b", rewritten_upper)]
+    if missing:
+        return f"{rewritten} {' '.join(missing)}"
+    return rewritten
 
 
 def is_followup_query(query: str) -> bool:
@@ -81,6 +97,7 @@ class QueryRewriter:
             rewritten = raw.strip().strip('"').strip("'").strip()
             if not rewritten:
                 return query
+            rewritten = _preserve_acronyms(query, rewritten)
             log.info("Rewritten query: %r -> %r (followup=%s)", query, rewritten, bool(use_history))
             return rewritten
         except Exception as exc:

@@ -1,7 +1,7 @@
 """Unit tests for conversational intent routing, markdown cleanup, and LLM router helpers."""
 
 from llm.client import _split_system_and_contents
-from retrieval.query_rewriter import is_followup_query
+from retrieval.query_rewriter import _preserve_acronyms, is_followup_query
 from utils.intent import clean_markdown, handle_conversational_intent
 
 
@@ -75,3 +75,14 @@ def test_split_system_and_contents():
     ])
     assert sys_txt == "Be concise."
     assert [t["role"] for t in turns] == ["user", "model", "user"]
+
+
+def test_preserve_acronyms_keeps_dropped_terms():
+    assert _preserve_acronyms(
+        "What are the directions for RTGS transactions?",
+        "Real Time Gross Settlement transaction directions",
+    ) == "Real Time Gross Settlement transaction directions RTGS"
+    assert _preserve_acronyms(
+        "What is the Prompt Corrective Action (PCA) framework?",
+        "Prompt Corrective Action PCA framework",
+    ) == "Prompt Corrective Action PCA framework"

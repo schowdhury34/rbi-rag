@@ -255,7 +255,7 @@ class Embedder:
         while True:
             points, offset = self.client.scroll(
                 collection_name=COLLECTION_NAME,
-                limit=1000,
+                limit=500,
                 offset=offset,
                 with_payload=True,
                 with_vectors=False,
