@@ -761,9 +761,9 @@
   },
   "md_13163.pdf": {
     "circular_no": "MD/13163",
-    "date": "2025",
+    "date": "2026",
     "department": "Department of Regulation",
-    "subject": "Reserve Bank of India (Commercial Banks – Digital Banking Channels Authorisation) Directions, 2025",
+    "subject": "Reserve Bank of India (Commercial Banks – Digital Banking Channels Authorisation) Directions, 2025 (Updated as on December 29, 2026)",
     "doc_type": "Master Direction",
     "detail_url": "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13163",
     "pdf_url": "https://rbidocs.rbi.org.in/rdocs/notification/PDFs/380MD.PDF",
@@ -1478,6 +1478,96 @@
     "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13805",
     "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT349E7A8C99482B84E258D2EE24571C43696.PDF",
     "filename": "NT349E7A8C99482B84E258D2EE24571C43696.PDF"
+  },
+  "nt351516c9a01e5dc4702ad0273afdd216c85.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/351 DOR.RAUG.AUT.REC.No.294/24.01.041/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Commercial Banks – Undertaking of Financial Services) Fourth Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13810",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT351516C9A01E5DC4702AD0273AFDD216C85.PDF",
+    "filename": "NT351516C9A01E5DC4702AD0273AFDD216C85.PDF"
+  },
+  "nt352d0c28ac2dc5c4c8c95f85f0ab41a6189.pdf": {
+    "circular_no": "RBI/2026-2027/352 FIDD.CO.GSSD.BC.No.14/09.09.01/2026-27",
+    "date": "29.12.2026",
+    "department": "Financial Inclusion and Development Department",
+    "subject": "Government Sponsored Schemes- Implementation",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13811",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT352D0C28AC2DC5C4C8C95F85F0AB41A6189.PDF",
+    "filename": "NT352D0C28AC2DC5C4C8C95F85F0AB41A6189.PDF"
+  },
+  "nt3532e92186c024a4c988934d07041d07b78.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/353 DOR.RAUG.AUT.REC.No.296/24.01.056/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Commercial Banks – Digital Banking Channels Authorisation) Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13812",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT3532E92186C024A4C988934D07041D07B78.PDF",
+    "filename": "NT3532E92186C024A4C988934D07041D07B78.PDF"
+  },
+  "nt3544f92577ade02478cbdebb56519d978b0.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/354 DOR.RAUG.AUT.REC.No.297/24.01.056/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Small Finance Banks – Digital Banking Channels Authorisation) Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13813",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT3544F92577ADE02478CBDEBB56519D978B0.PDF",
+    "filename": "NT3544F92577ADE02478CBDEBB56519D978B0.PDF"
+  },
+  "nt355a658a44f6a414a51bc618a0afadbfbed.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/355 DOR.RAUG.AUT.REC.No.298/24.01.056/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Payments Banks – Digital Banking Channels Authorisation) Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13814",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT355A658A44F6A414A51BC618A0AFADBFBED.PDF",
+    "filename": "NT355A658A44F6A414A51BC618A0AFADBFBED.PDF"
+  },
+  "nt356bfa829fcd20d43078a65061d245225f9.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/356 DOR.RAUG.AUT.REC.No.299/24.01.056/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Local Area Banks – Digital Banking Channels Authorisation) Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13815",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT356BFA829FCD20D43078A65061D245225F9.PDF",
+    "filename": "NT356BFA829FCD20D43078A65061D245225F9.PDF"
+  },
+  "nt357330d76ff5a3045dfbef73e9265a7cf34.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/357 DOR.RAUG.AUT.REC.No.300/24.01.056/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Regional Rural Banks – Digital Banking Channels Authorisation) Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13816",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT357330D76FF5A3045DFBEF73E9265A7CF34.PDF",
+    "filename": "NT357330D76FF5A3045DFBEF73E9265A7CF34.PDF"
+  },
+  "nt358ae51141256f74eb2a65525fa8f064f94.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/358 DOR.RAUG.AUT.REC.No.301/24.01.056/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Urban Co-operative Banks – Digital Banking Channels Authorisation) Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13817",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT358AE51141256F74EB2A65525FA8F064F94.PDF",
+    "filename": "NT358AE51141256F74EB2A65525FA8F064F94.PDF"
+  },
+  "nt3592509ee8104a64d308617bf1b078ced0a.pdf": {
+    "circular_no": "RBI/DOR/2026-2027/359 DOR.RAUG.AUT.REC.No.302/24.01.056/2026-27",
+    "date": "29.12.2026",
+    "department": "Department of Regulation",
+    "subject": "Reserve Bank of India (Rural Co-operative Banks – Digital Banking Channels Authorisation) Amendment Directions, 2026",
+    "doc_type": "Notification",
+    "detail_url": "https://rbi.org.in/Scripts/BS_CircularIndexDisplay.aspx?Id=13818",
+    "pdf_url": "https://rbidocs.rbi.org.in/rdocs/Notification/PDFs/NT3592509EE8104A64D308617BF1B078CED0A.PDF",
+    "filename": "NT3592509EE8104A64D308617BF1B078CED0A.PDF"
   },
   "nt7871494c59ce3b455bbd0d18770bbb1408.pdf": {
     "circular_no": "RBI/2026-27/78 A.P. (DIR Series) Circular No. 09",
